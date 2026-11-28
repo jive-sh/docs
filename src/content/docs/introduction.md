@@ -46,14 +46,15 @@ six CI/CD scripts call the abstract's CLI, and its `jive` block says where it de
       "runsOnPullRequests": true,
       "runsOn": "ubuntu-latest"
     },
-    "library": { "daemons": [], "provisionWithJive": null }
+    "library": { "daemons": [], "copy": ["README.md"], "provisionWithJive": null }
   }
 }
 ```
 
 The repository's only CI file is a standard `.github/workflows/pipeline.yml` that calls Jive's shared pipeline.
 Each push to `main` builds, tests and publishes the library to npm, skipping the publish when the version is already
-there ([CI/CD hooks](/packages/cicd/)).
+there ([CI/CD hooks](/packages/cicd/)). Its `tsconfig.json` is one line, `{ "extends": "jive-abstract-library/tsconfig.json" }`,
+which applies the strict checks every package built with the abstract shares ([Abstracts](/packages/abstracts/)).
 
 ## Agentic workflows, not skills
 

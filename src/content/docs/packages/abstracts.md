@@ -30,7 +30,7 @@ publishes that schema as JSON Schema, so an editor completes and checks the bloc
 ```json
 "jive": {
   "cicd": { "deploy": { … }, "runsOn": "ubuntu-latest", … },
-  "library": { "daemons": ["jive-daemon"], "provisionWithJive": null }
+  "library": { "daemons": ["jive-daemon"], "copy": ["README.md", "LICENSE"], "provisionWithJive": null }
 }
 ```
 
@@ -41,6 +41,13 @@ publishes that schema as JSON Schema, so an editor completes and checks the bloc
   so `cicd` and the hook list can't drift between abstracts.
 - `files`, `exports` and `repository` are banned in a source `package.json`: the build generates them
   ([manifest.ts](https://github.com/jive-sh/jive-abstract-library/blob/94e609ce9c2c34a4a7d9ab9f7193fe25708d771c/src/internal/public/manifest.ts#L12)).
+- `jive.library.copy` lists the files and folders, by path from the package root, that the build copies verbatim into
+  the published package and adds to its `files` and `exports` (a file as `"./<path>"`, a folder as `"./<path>/*"`).
+  A README or LICENSE ships only when `copy` lists it. Anything the build generates or manages (`package.json`,
+  `package.schema.json`, `src`, `dist`, `bin`, `postinstall.cjs`, and every `node_modules` and `.git`) can't be
+  listed, and neither can what an extending abstract's build writes (`jive-abstract-abstraction`'s `template`). The
+  generated schema offers exactly the package's other files and folders, and the build fails on an entry that is
+  reserved or doesn't exist. Built in `jive-abstract-library` 0.16.0.
 - `$schema` points at `./package.schema.json`. That file is gitignored: `jive-library dev`, the dev server,
   regenerates it on every change to `src/` or `package.json`.
 
@@ -60,12 +67,25 @@ never through hand-written `exports`.
 
 ## 4. The shared tsconfig
 
-**Decided** (Alex, 2026-11-04: "abstract libraries should probably come with a tsconfig that gets inhereted from"),
-not built. **Proposed** shape: each abstract publishes `tsconfig.json` in its package, an extending package's
-`tsconfig.json` is one line, and an abstract that extends another extends that one's tsconfig:
+**Built** in `jive-abstract-library` 0.16.0 (Alex, 2026-11-04: "abstract libraries should probably
+come with a tsconfig that gets inhereted from"). `jive-abstract-library` publishes one strict `tsconfig.json` through
+`jive.library.copy`, and every package built with it, an abstract included, extends it in one line:
 
 ```json
 { "extends": "jive-abstract-library/tsconfig.json" }
 ```
 
-Today every package keeps its own full `tsconfig.json`.
+- It turns on `strict` and these further checks: `noUncheckedIndexedAccess`,
+  `exactOptionalPropertyTypes`, `noImplicitOverride`, `noImplicitReturns`, `noUnusedLocals`, `noUnusedParameters`,
+  `noPropertyAccessFromIndexSignature`, `noFallthroughCasesInSwitch` and `noUncheckedSideEffectImports`, with
+  `allowUnreachableCode` and `allowUnusedLabels` off.
+- Its `include` and `exclude` use `${configDir}`, so they name the extending package's own `src`, `dist` and
+  `node_modules`. The build no longer writes either into a package's `tsconfig.json`.
+- A package type-checks the `.ts` source its dependencies ship, since `skipLibCheck` skips only `.d.ts` files. So a
+  package passes these checks only once every dependency that ships source passes them too.
+- A path alias stays in the package's own `tsconfig.json`, beside the `extends`. Bun resolves an extended file's
+  `paths` from that file's folder, so an alias in the shared file would point into `jive-abstract-library`:
+
+```json
+{ "extends": "jive-abstract-library/tsconfig.json", "compilerOptions": { "paths": { "@/*": ["./src/*"] } } }
+```
