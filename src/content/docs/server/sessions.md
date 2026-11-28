@@ -45,9 +45,14 @@ on its socket, so programs asking at the same time share one request and the per
    machine's own session token ([machineKeys.ts](https://github.com/jive-sh/server/blob/5f587db973bbda948148b03f0f11ae73dc5eb1cc/convex/model/machineKeys.ts#L1-L33)). Someone holding only
    the claim secret gets nothing.
 
-The machine's key lives in `~/.jive/machine-key.json`, readable by its owner only. *Planned:* the Secure Enclave on a
-Mac and a TPM elsewhere, where even the daemon can't read the private half. `signInRequests:open`, which takes no
-machine, stays for the Jive app and for jive 0.12 and older.
+**Built** (jive 0.13.2): the machine's key lives in hardware where the machine has it, so it can sign but can never be
+read out, even by the daemon: the Secure Enclave on a Mac, through a Swift helper jive ships, and the TPM on Linux,
+through `tpm2-tools`. Elsewhere it is `~/.jive/machine-key.json`, readable by its owner only.
+
+`signInRequests:open`, which takes no machine, stays for the Jive app and for jive 0.12 and older. A request from old
+jive can't say which machine it comes from, and Convex gives a plain action no address, so its phone notification is
+titled "⚠ Sign in from an unknown machine?". The notification says when that machine last signed in and to run
+`jive upgrade` there, and the approval page shows the same warning.
 
 **Built:** with phone approval enabled, step 3 can happen on the person's phone instead. The request is pushed to
 the Jive app, with a notification naming the programs, the machine, its trust and the address. Approving it there with
