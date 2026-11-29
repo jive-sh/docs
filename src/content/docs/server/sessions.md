@@ -65,5 +65,10 @@ Not yet tested on a real phone.
 **Built**
 ([pipelineSessions.ts](https://github.com/jive-sh/server/blob/371b2dadf7ba5898fe86bb914c490075f4589bd3/convex/pipelineSessions.ts#L10-L29)).
 The deploy job asks GitHub for an ID token with audience `https://api.jive.sh` and calls `pipelineSessions:signIn`
-with it. The server checks the token and that the repository is registered, then answers with a one-hour session
-bound to that repository.
+with it. The server checks the token and the job's claims: `pipeline.yml`, a push or a manual run, a deploy
+environment, a GitHub-hosted runner. It also checks that the repository is registered, or owned by the GitHub account
+an organization is bound to; such a repository joins that organization on its first sign-in
+([pipelineSessions.ts](https://github.com/jive-sh/server/blob/1650e7239e72afbc868f8f3516726c46d7ab6e80/convex/model/pipelineSessions.ts)). It then
+answers with a one-hour session bound to that repository. The session keeps the job's `ref`, whether it is protected,
+its event and its `job_workflow_ref`, and each call decides from them: `provision` needs a protected branch, and a
+connector's credential needs the shared pipeline's deploy job on `main` ([Credentials for pipelines](/resources/credentials/)).

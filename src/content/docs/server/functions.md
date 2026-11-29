@@ -19,6 +19,7 @@ All links are to `jive-sh/server` at
 | `auth:addPasskeyOptions`, `auth:addPasskey` | Adds another passkey to the account |
 | `signInRequests:open`, `describe`, `claim`, `addCaller`, and `POST /sign-in-requests` | Signs a program in; a machine's request is signed with the machine's key ([Sessions](/server/sessions/)) |
 | `pipelineSessions:signIn` | Signs a deploy job in with its GitHub ID token |
+| `connectorCredentials:issue` | Hands a deploy job the connector credentials it may hold, such as `NPM_TOKEN` ([Credentials for pipelines](/resources/credentials/)) |
 | `sessions:signOut` | Revokes the session |
 | `accounts:me` | The signed-in account and its passkeys |
 | `approvalDevices:enable`, `disable`, `list` | Phone approval |
@@ -31,7 +32,8 @@ All links are to `jive-sh/server` at
 or sign". Jive makes each account's key at sign-up and rotates it.
 
 The npm connection functions (`connections:completeNpmConnection`, `npmSessions:*`, `signingPasskey:*`) belong to the
-npm publishing work in a separate project and aren't covered here.
+npm publishing work in a separate project and aren't covered here. None of them hands a person's session the
+organization's npm token.
 
 ## Decided, not built
 

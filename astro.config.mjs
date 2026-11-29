@@ -19,7 +19,7 @@ export default defineConfig({
 				},
 				{
 					label: 'Resources',
-					items: ['resources/providers', 'resources/connect', 'resources/provision'],
+					items: ['resources/providers', 'resources/connect', 'resources/provision', 'resources/credentials'],
 				},
 				{
 					label: 'Server',
