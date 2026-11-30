@@ -16,6 +16,7 @@ not only the server's functions.
 | Provisioning: making sure a resource exists | [Provisioning](/resources/provision/) |
 | Sessions: the only three ways to get one | [Sessions](/server/sessions/) |
 | The server's functions | [Server functions](/server/functions/) |
+| Workflows: the BPMN diagram a workflow is drawn as, what runs it, and how work is designed as a graph of them | [Workflows](/workflows/) |
 | The `jive` CLI | [CLI](/cli/) |
 
 ## Status labels

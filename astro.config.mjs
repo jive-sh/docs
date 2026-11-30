@@ -25,6 +25,7 @@ export default defineConfig({
 					label: 'Server',
 					items: ['server/sessions', 'server/functions'],
 				},
+				{ label: 'Workflows', slug: 'workflows' },
 				{ label: 'CLI', slug: 'cli' },
 			],
 		}),

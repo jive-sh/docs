@@ -8,7 +8,8 @@ shipping and running software, and the infrastructure behind it. A few ideas run
 
 - **Agents in the cloud** (planned). Agentic workflows run on cloud compute with a session Jive gives them, not on a laptop that
   has to stay on.
-- **Composable agentic workflows** (planned). A workflow is a package built from steps, and a workforce is built from workflows.
+- **Composable agentic workflows** (early versions built). A workflow is a package built from steps, and a workforce is built from workflows
+  ([Workflows](/workflows/)).
 - **Minimal configuration.** A package extends an abstract for its kind and gets its pipeline, its config schema and
   its scaffold from it.
 - **Composable software.** Packages declare the resources they need instead of sharing code, so independent
@@ -68,7 +69,9 @@ So a business process in Jive is "a running, inspectable, maintainable workflow 
 procedures"
 ([architecture §3.3](https://github.com/jive-sh/jive/blob/462dff763e8194b412b3c040feeaf9f854b6a3e1/docs/jive_architecture_discussion.md#33-arbitrary-durable-workflows)).
 A workforce is a set of such workflows, the agents they call, and the resource providers they act through.
-*Planned:* agentic workflows as a package kind, and workforces built from them.
+*Built, as early versions:* agentic workflows as a package kind (`jive-abstract-agentic-workflow`) and the workforce that
+runs them (`jive-abstract-agentic-workforce`), both 0.1.0 on npm. How a workflow is drawn and designed, and what isn't
+built yet: [Workflows](/workflows/).
 
 ## Agents in the cloud
 
