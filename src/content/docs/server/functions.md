@@ -25,7 +25,7 @@ All links are to `jive-sh/server` at
 | `approvalDevices:enable`, `disable`, `list` | Phone approval |
 | `ssh:publicKey` | The account's OpenSSH public key |
 | `ssh:sign` | Signs bytes with the account's SSH key, for git commit signing and SSH logins alike |
-| `provision` | Makes sure a resource exists ([Provisioning](/resources/provision/)) |
+| `provision` | Makes sure a resource exists, for a deploy job or for the person who owns the organization ([Provisioning](/resources/provision/)) |
 | `packages:provision` | The older form of `provision`, for npm packages |
 
 **Decided** (Alex, 2026-11-01): "There's just an ssh sign request. You don't create keys. You can fetch the public key
