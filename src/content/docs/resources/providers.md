@@ -32,7 +32,7 @@ library; each provider abstract supplies its own CLI for scaffolding, building, 
 | backend-host | Convex server | jive-connector-backend-host-convex |
 | task-board | board, task | jive-connector-task-board-jira |
 
-The shared abstract and package-registry provider abstract are published at 0.5.0. The other five provider abstracts
+The shared abstract and package-registry provider abstract are published at 0.5.1. The other five provider abstracts
 and the implementations are under review and have not completed release. Jira operations remain read only. Existing organizations must reuse their
 configured managed Convex target, exactly one per organization; deployment must not provision a replacement target.
 
