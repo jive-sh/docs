@@ -1,96 +1,59 @@
 ---
 title: Resource providers
-description: A provider offers several resource types; an implementation is a Convex component plus frontend code.
+description: Connector contracts, provider resource types, and their implementations.
 ---
 
-A **resource provider** is one kind of outside system an organization uses: a package registry, a source control
-host, a DNS host. It offers several **resource types**. Jive makes sure each resource exists, using credentials the
-organization connected once.
+A provider is a kind of outside system an organization uses. Its connector supplies resources such as repositories,
+packages or sites. A workflow declares resources by provider and type, and the organization binds those declarations
+to resources of its connectors. The resource-binding implementation is being reviewed; it is not deployed yet.
 
-**Decided** (Alex, 2026-11-04): "there's probably a resource provider and multiple types of resources that said
-resource provides … Like a source control host provides repos, orgs, maybe teams? A package repository probably
-provides both packages and orgs." This is the model Terraform's providers and Crossplane's managed resources use;
-what Jive adds is that its server holds the credentials, and callers hold only a session.
+## Package conventions
 
-## Three layers
+Alex set these names on November 30, 2026. They replace the older resource-connector names and the proposed
+resource-provider rename.
 
 | Layer | Package | Defines |
 | --- | --- | --- |
-| Abstract | `jive-abstract-resource-provider` | What every provider exposes: connect, refresh, key sync |
-| Provider kind | `jive-abstract-resource-provider-package-registry` | The resource types a package registry offers (`org`, `package`) and the arguments each takes |
-| Implementation | `jive-resource-provider-package-registry-npm` | Does it on npm: a Convex component and frontend code |
+| Shared abstract | jive-abstract-connector | Connections, grants, credential handling and the Convex component shape |
+| Provider abstract | jive-abstract-connector-git-host | Resource types and each type's CRUD contract |
+| Implementation | jive-connector-git-host-github | Browser connect code and the component that calls GitHub |
 
-Each organization configures exactly one implementation per provider kind. **Built** for the one kind that exists
-([schema.ts](https://github.com/jive-sh/server/blob/371b2dadf7ba5898fe86bb914c490075f4589bd3/convex/schema.ts#L134-L143)).
+jive-abstract-resource remains the component build and contract-checking library. The shared connector abstract is a
+library; each provider abstract supplies its own CLI for scaffolding, building, auditing and publishing implementations.
 
-## Provider kinds and their resource types
+## Providers and resource types
 
-| Provider kind | Resource types | Implementations | Status |
-| --- | --- | --- | --- |
-| `package-registry` | `package`; `org` | npm | `package` built (as the connector below); `org` proposed |
-| `source-control-host` | `org`, `repo`, `team` | GitHub | Proposed. Replaces the proposed `code-repository` connector, which offered repos only. |
-| `dns` | `zone`, `record` | Cloudflare | Proposed |
+| Provider | Resource types | Implementation |
+| --- | --- | --- |
+| git-host | organization, repository | jive-connector-git-host-github |
+| package-registry | organization, package | jive-connector-package-registry-npm |
+| static-site-host | site | jive-connector-static-site-host-github-pages |
+| domain-host | zone, record | No implementation in this change |
+| backend-host | Convex server | jive-connector-backend-host-convex |
+| task-board | board, task | jive-connector-task-board-jira |
 
-A resource can belong to another: a package to an org, a repo to an org.
+The shared abstract is published at 0.5.0. The six provider abstracts and the implementations are
+under review and have not completed release. Jira operations remain read only. Existing organizations must reuse their
+configured managed Convex target, exactly one per organization; deployment must not provision a replacement target.
 
-## What an implementation exposes
+## Connections and calls
 
-**Decided** (Alex, 2026-11-04): "a package which implements a resource provider needs to have both frontend code and
-a convex component".
+Connect code runs in the extension or app and returns a one-time result for the component to exchange. The component
+stores the resulting credential sealed. The installing server derives the caller's organization and holder from its
+own authenticated records. Each operation checks organization ownership, connection reach and resource permission
+before the system's code receives the opened credential. Neither a client nor a job receives the connection token.
 
-### The Convex component
+Every resource type defines create, get, list, update and remove, plus any declared operations. IDs are parsed before
+use; rename destinations and secondary resource arguments require their own grants. A grant can pin the provider's
+immutable resource ID. An implementation that cannot safely honor a pin must refuse that operation.
 
-`@jive-sh/server` installs it and calls it. **Proposed** contract, one Convex module per concern:
+A pipeline exchanges its OIDC identity through the server for the credential its step is permitted to use. Where a
+provider cannot issue a sufficiently narrow credential, the component performs the permitted operation instead.
+See [Credentials in pipelines](/resources/credentials/), [Connecting an account](/resources/connect/) and
+[Provisioning](/resources/provision/).
 
-```ts
-// Every provider (jive-abstract-resource-provider)
-connection.connect({ credential })   // checks the credential against the outside system
-  → { status: "connected"; account: { id: string; name: string } } | { status: "refused"; reason: string }
-connection.refresh({ credential })   // only for a refreshable credential
-  → { status: "refreshed"; credential: Credential } | { status: "refused"; reason: string }
-keys.syncPublicKeys({ owner, keys, credential })   // only for a system that holds copies of Jive keys
+## Migration status
 
-// One module per resource type the provider kind defines, e.g. package-registry's
-package.ensure({ args: { name: string; org: string }, caller, credential }) → EnsureResult
-org.ensure({ args: { name: string }, caller, credential }) → EnsureResult
-
-type Credential = {
-  blob: string;              // whatever the outside system issued; only the implementation reads it
-  expiresAt: number | null;  // ms since epoch; null for one that doesn't expire
-  refreshable: boolean;      // whether connection.refresh can renew it (the blob carries what refresh needs)
-};
-```
-
-- **Decided** (Alex, 2026-11-04): connect takes "the actual credential blob, expiration, and whether it's
-  refreshable", and refreshing is a separate call.
-- **Decided** (Alex, 2026-11-01): "Connectors must expose an API which allows for key rotation". The draft is
-  `keys.syncPublicKeys`
-  ([jive_key_rotation_api.md](https://github.com/jive-sh/jive/blob/fc7ac076f46e489f4028186b4ce8053e332622d9/docs/jive_key_rotation_api.md)).
-- A component stores no credentials: the server passes one on every call. **Built** that way today.
-- `EnsureResult` is today's `EnsureInstanceResult`: `ready`, `inProgress`, `personNeeded` or `refused`
-  ([instance.ts](https://github.com/jive-sh/jive-abstract-resource/blob/d2429164c20ef415c2ec1e76cf0a8c68c157ad24/src/internal/public/instance.ts#L27-L38)).
-- The build checks the component's generated `ComponentApi` type against the abstract's contract type for exact
-  equality. **Built**
-  ([abstract.ts](https://github.com/jive-sh/jive-abstract-resource/blob/d2429164c20ef415c2ec1e76cf0a8c68c157ad24/src/internal/public/abstract.ts#L17-L30)).
-
-### The frontend code
-
-Runs in the Jive browser extension and walks a person through the outside system's own screens to produce the
-credential. See [Connecting an account](/resources/connect/).
-
-## What exists today
-
-**Built**, under the names used before "provider":
-
-| Today | Becomes |
-| --- | --- |
-| `jive-abstract-resource` | stays |
-| `jive-abstract-resource-connector`: no contract of its own | `jive-abstract-resource-provider` |
-| `jive-abstract-resource-connector-package-registry` | `jive-abstract-resource-provider-package-registry` |
-| `jive-resource-connector-package-registry-npm` | `jive-resource-provider-package-registry-npm` |
-
-Today's package-registry contract has one resource type, a package, implied rather than named: `resource.ensureInstance`
-with `{ packageName }`. It also has five lower-level calls: `packageExists`, `createPlaceholder`, and list, register
-and remove trusted publishers
-([contract.ts](https://github.com/jive-sh/jive-abstract-resource-connector-package-registry/blob/cdf5583fae3fec9ce83b231a1a8622c5b23dc80e/src/internal/public/contract.ts#L28-L95)).
-There's no connect, refresh or key sync call yet.
+The three old resource-connector repositories are retired. Their npm versions are deprecated but remain available for
+existing installs. The deployed server still uses the old npm component's interface. Its replacement requires a reviewed
+server migration, including persisted implementation names; changing a package import alone is not sufficient.
