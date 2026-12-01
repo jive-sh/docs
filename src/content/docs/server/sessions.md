@@ -70,5 +70,6 @@ environment, a GitHub-hosted runner. It also checks that the repository is regis
 an organization is bound to; such a repository joins that organization on its first sign-in
 ([pipelineSessions.ts](https://github.com/jive-sh/server/blob/1650e7239e72afbc868f8f3516726c46d7ab6e80/convex/model/pipelineSessions.ts)). It then
 answers with a one-hour session bound to that repository. The session keeps the job's `ref`, whether it is protected,
-its event and its `job_workflow_ref`, and each call decides from them: `provision` needs a protected branch, and a
+its event and its `job_workflow_ref`, and each call decides from them: `provision` needs a protected branch for an npm
+package, and the shared pipeline's deploy job on `main` for a Convex server. A
 connector's credential needs the shared pipeline's deploy job on `main` ([Credentials for pipelines](/resources/credentials/)).

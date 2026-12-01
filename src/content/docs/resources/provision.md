@@ -37,7 +37,9 @@ deploy hook reads them through a pipe. Outputs may be secret: a hook keeps them 
 OIDC token." **Built** for every kind, in jive 0.17.0 and the server's 0.25.0:
 
 - **A deploy job** runs `jive login --cicd`, which trades its OIDC token for a pipeline session, then `jive provision`.
-  Its own claims say which repository and environment it is, and it must run on a protected branch or tag.
+  Its own claims say which repository and environment it is. For an npm package it must run on a protected branch or
+  tag. For a Convex server it needs no protection, since GitHub protects no branch of a private repository on a free
+  plan: it must be the deploy job of Jive's shared pipeline, on main, after a push or a manual run.
 - **A person** runs `jive provision` anywhere else. `jive-daemon` asks with their session, so the token never leaves it,
   and they name the pipeline that will use the resource:
 
