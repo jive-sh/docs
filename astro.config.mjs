@@ -15,7 +15,7 @@ export default defineConfig({
 				{ label: 'API reference', slug: 'reference' },
 				{
 					label: 'Packages',
-					items: ['packages/names', 'packages/abstracts', 'packages/cicd'],
+					items: ['packages/names', 'packages/index-api', 'packages/abstracts', 'packages/cicd'],
 				},
 				{
 					label: 'Resources',
