@@ -16,7 +16,10 @@ what it is and what it implements.
 | `jive-abstract-<kind>-<subkind>` | An abstract extending `jive-abstract-<kind>` | `jive-abstract-app-expo` |
 | `jive-abstract-resource-provider-<kind>` | A **resource provider abstract**: defines the resource types one kind of outside system offers | `jive-abstract-resource-provider-package-registry` |
 | `jive-resource-provider-<kind>-<system>` | A **resource provider implementation** for one system | `jive-resource-provider-package-registry-npm` |
-| `jive-agentic-<kind>` | Agentic workflows, skills and workforces | |
+| `jive-agentic-workflow-<name>` | Jive ecosystem workflow | `jive-agentic-workflow-skill-refinement` |
+| `jive-agentic-workforce-<name>` | Jive ecosystem workforce | `jive-agentic-workforce-software-factory` |
+| `jive-agentic-skill-<name>` | Jive ecosystem skill | `jive-agentic-skill-code-review` |
+| `@<org>/agentic-workflow-<name>` | An organization's workflow | `@example-org/agentic-workflow-reports` |
 | anything else | A package that extends an abstract to do its own work (a CLI, an app, a server) | `@jive-sh/jive` |
 
 **Decided** (Alex, 2026-11-04): "resource provider" replaces "connector". A provider offers several resource types,
