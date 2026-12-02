@@ -1,16 +1,16 @@
 ---
-title: Resource providers
-description: Connector contracts, provider resource types, and their implementations.
+title: Connectors
+description: Connector contracts, the resource types a provider offers, and the connectors that implement them.
 ---
 
 A provider is a kind of outside system an organization uses. Its connector supplies resources such as repositories,
 packages or sites. A workflow declares resources by provider and type, and the organization binds those declarations
 to resources of its connectors. The resource-binding implementation is being reviewed; it is not deployed yet.
 
-## Package conventions
+## Packages
 
-Alex set these names on November 30, 2026. They replace the older resource-connector names and the proposed
-resource-provider rename.
+Connector packages follow the [package name](/packages/names/) conventions: abstractions are `jive-abstract-*` and
+connectors are `jive-connector-*`. Each package declares what it extends as a dependency in its `package.json`.
 
 | Layer | Package | Defines |
 | --- | --- | --- |
@@ -18,8 +18,8 @@ resource-provider rename.
 | Provider abstract | jive-abstract-connector-git-host | Resource types and each type's CRUD contract |
 | Implementation | jive-connector-git-host-github | Browser connect code and the component that calls GitHub |
 
-jive-abstract-resource remains the component build and contract-checking library. The shared connector abstract is a
-library; each provider abstract supplies its own CLI for scaffolding, building, auditing and publishing implementations.
+The shared connector abstract is a library; each provider abstract supplies its own CLI for scaffolding, building,
+auditing and publishing implementations.
 
 ## Providers and resource types
 
@@ -51,9 +51,3 @@ A pipeline exchanges its OIDC identity through the server for the credential its
 provider cannot issue a sufficiently narrow credential, the component performs the permitted operation instead.
 See [Credentials in pipelines](/resources/credentials/), [Connecting an account](/resources/connect/) and
 [Provisioning](/resources/provision/).
-
-## Migration status
-
-The three old resource-connector repositories are retired. Their npm versions are deprecated but remain available for
-existing installs. The deployed server still uses the old npm component's interface. Its replacement requires a reviewed
-server migration, including persisted implementation names; changing a package import alone is not sufficient.

@@ -17,8 +17,8 @@ jive provision <provider kind> <resource type> <name>
 jive provision package-registry package @my-scope/some-package
 ```
 
-- `<provider kind>` completes from the `jive-abstract-resource-provider-*` packages, and `<resource type>` from the
-  types that abstract defines.
+- `<provider kind>` completes from the providers of the organization’s connectors, and `<resource type>` from the
+  types that provider defines.
 - **Proposed:** the creation arguments come from the package's `package.json`, under
   `jive.resources.<provider kind>.<resource type>.<name>`. A flag per argument, generated from the resource type's
   schema, overrides them.
@@ -66,8 +66,8 @@ Two kinds are built:
 
 | Kind | Instance | Outputs | Implementation |
 | --- | --- | --- | --- |
-| `connector-package-registry` | `{ "packageName": "@scope/name" }` | none | `jive-resource-connector-package-registry-npm`: the package on npm, with a trusted publisher for the pipeline's workflow and environment |
-| `convex-deployment` | `{ "name": "<organization>" }` | `hosting`, `url`, and `deployKey` (managed) or, to a deploy job only, `adminKey` (self-hosted) | `jive-resource-convex-deployment-organization`, built into `@jive-sh/server`: the organization's own Convex server, bound to one repository; the deploy key can push code and run functions, expires after an hour and is stored nowhere |
+| `connector-package-registry` | `{ "packageName": "@scope/name" }` | none | `jive-connector-package-registry-npm`: the package on npm, with a trusted publisher for the pipeline's workflow and environment |
+| `convex-deployment` | `{ "name": "<organization>" }` | `hosting`, `url`, and `deployKey` (managed) or, to a deploy job only, `adminKey` (self-hosted) | Built into `@jive-sh/server`: the organization's own Convex server, bound to one repository; the deploy key can push code and run functions, expires after an hour and is stored nowhere |
 
 An organization's Convex app deploys with `convex-deployment`: its deploy hook runs
 `jive provision convex-deployment <name>`, then `convex deploy` with `CONVEX_DEPLOY_KEY` set to the printed

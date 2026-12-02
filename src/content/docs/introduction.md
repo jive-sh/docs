@@ -95,7 +95,7 @@ system, such as npm. An organization configures one implementation per provider 
 from a deploy job, `jive provision connector-package-registry @scope/name` makes sure that package exists on whichever
 registry the organization uses. The decided form names the provider kind and the resource type,
 `jive provision package-registry package @scope/name`, and isn't built yet
-([Resource providers](/resources/providers/)).
+([Connectors](/resources/providers/)).
 
 ## No monorepo needed
 

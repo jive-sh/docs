@@ -61,8 +61,8 @@ never through hand-written `exports`.
 | `jive-abstract-library` | `src/index.ts` | The library's exports | Built |
 | | `src/entrypoints/<command>.ts` | One command on the installer's PATH, named after the file | Built ([constants.ts](https://github.com/jive-sh/jive-abstract-library/blob/94e609ce9c2c34a4a7d9ab9f7193fe25708d771c/src/internal/common/constants.ts#L4-L5)) |
 | | `src/daemons/<name>.ts` | A daemon started at login, which `jive.library.daemons` must list | Built |
-| `jive-abstract-resource` | `src/component/` | The Convex component: `convex.config.ts`, `schema.ts` and its functions | Built |
-| `jive-abstract-resource-provider-<kind>` | `src/component/<resource type>.ts` | One module per resource type the abstract defines | Proposed |
+| `jive-abstract-connector` | `src/component/` | The Convex component: `convex.config.ts`, `schema.ts` and its functions | Built |
+| A provider abstract (`jive-abstract-connector-package-registry`) | `src/component/<resource type>.ts` | One module per resource type the provider defines | Proposed |
 | | `src/connect/` | The provider's frontend code that walks a person through the outside system's screens to produce a credential ([Connecting an account](/resources/connect/)) | Proposed |
 
 ## 4. The shared tsconfig

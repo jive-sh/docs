@@ -11,7 +11,7 @@ not only the server's functions.
 | Package names: what a name means, and how the CLI finds packages by name | [Package names](/packages/names/) |
 | What an abstract owns: its hooks, the config it asks of an extending package, the folders under `src`, the shared tsconfig | [Abstracts](/packages/abstracts/) |
 | How a package runs in CI/CD | [CI/CD hooks](/packages/cicd/) |
-| Resource providers: the resource types a provider offers, and what its implementation exposes | [Resource providers](/resources/providers/) |
+| Connectors: the resource types a provider offers, and what a connector exposes | [Connectors](/resources/providers/) |
 | Connecting an account: how a credential gets from an outside system to Jive | [Connecting an account](/resources/connect/) |
 | Provisioning: making sure a resource exists | [Provisioning](/resources/provision/) |
 | Sessions: the only three ways to get one | [Sessions](/server/sessions/) |

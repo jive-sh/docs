@@ -34,7 +34,7 @@ sequenceDiagram
 ```
 
 1. **`jive connect <provider kind>`** (**Proposed** name). The CLI asks the daemon, which holds the machine's
-   session. The provider kind completes from `jive-abstract-resource-provider-*` packages, as for `provision`.
+   session. The provider kind completes from the providers of the organization’s connectors, as for `provision`.
 2. **The daemon to the extension.** The daemon tells the extension which implementation the organization configured.
 3. **The extension runs the provider's frontend code** (`src/connect/` in the implementation, **Proposed**) in the
    person's own browser, where they are already signed in to the outside system. It opens the system's own pages, in
@@ -76,7 +76,7 @@ creating an API token:
   template, extra permissions the template lacks (D1, for a Worker that uses one) and the account. Cloudflare's OAuth
   approval page asks only for a yes.
 - **The credential is refreshable.** An OAuth sign-in yields a short-lived access token and a refresh token. That
-  matches the `Credential` shape on [Resource providers](/resources/providers/): `blob` holds both tokens,
+  matches the `Credential` shape on [Connectors](/resources/providers/): `blob` holds both tokens,
   `expiresAt` is the access token's expiry, and `refreshable` is true. The server's `connection.refresh` renews it, and
   a pipeline gets a fresh access token from the server instead of a long-lived secret.
 - **The device grant moves consent to any device.** With the OAuth 2.0 device authorization grant
