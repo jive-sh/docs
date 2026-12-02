@@ -26,7 +26,7 @@ agent or another workflow. The outermost workflow is an ordinary workflow too:
 
 ## Graph engineering
 
-**Decided,** as rules for designing work. A project built on Jive is evidence that a workforce made only of workflows can carry real work. Doing its
+**Decided,** as rules for designing work. A project built on Jive is evidence that an organization made only of workflows can carry real work. Doing its
 work by hand hides the gaps the project exists to show. So:
 
 - **A gap is fixed in the step that produced the wrong data,** traced before any fix is proposed. Never a corrective
@@ -71,13 +71,14 @@ deploy only publishes it as a library (Alex, 2026-11-28: "the deploy of a workfl
 
 ## What a workflow runs in
 
-**Built as libraries.** Three layers
-([README](https://github.com/jive-sh/jive-abstract-agentic-workforce/blob/a18d6ed60c0a2af59ca6614c902334a43a617202/README.md#L10-L16)):
-a workflow's engine is a Convex component, a workforce is a component that installs its workflows', and an organization
-is the Convex app that installs the workforce and supplies the implementations its workflows use, such as saving files
-and running agents. A workforce made from the abstract can't publish itself yet, and Jive's own organization's
-workforce runs no workflow yet
-([workforce.ts](https://github.com/jive-sh/jive-sh-organization/blob/a255a1a0b3640efcff3ee9c95855e51b6ca4ee20/src/convex/workforce.ts)).
+**Built as libraries.** Two layers
+([README](https://github.com/jive-sh/jive-abstract-organization/blob/4e7d5b70413aca8421b23eabf699884b416826ff/README.md#what-it-provides)):
+a workflow's engine is a Convex component (`@jive-sh/workflow-platform`), and an organization is the Convex app that
+installs one component for each workflow it runs, binds the resources they declare to its own connections, gives their
+steps to its workers and supplies the implementations its workflows use, such as saving files and running agents.
+Nothing hands a task from one workflow to another, so a task that reaches a sub-workflow step fails there. Jive's
+own organization installs no workflow yet
+([installed.ts](https://github.com/jive-sh/jive-sh-organization/blob/c3c840f5d32b8e878a51fca036b40d32b2dfe8f5/src/convex/installed.ts)).
 
 ## Seeing a workflow
 
@@ -104,4 +105,4 @@ the view above only reads a workflow, and no editor is published.
 
 **Direction** (Alex, 2026-11-21; not built): "long term jive will actually function as a provider, so instead of
 selecting opus for example i select jive". Where a person today picks a model to do work, they would pick Jive, and
-Jive would do the work as a workforce of durable workflows.
+Jive would do the work as durable workflows.

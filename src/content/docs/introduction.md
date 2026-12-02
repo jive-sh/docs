@@ -3,12 +3,12 @@ title: Introduction
 description: What Jive is, and the ideas it is built on.
 ---
 
-Jive is a **developer platform** and an **agentic workforce platform**. It takes the manual steps out of building,
+Jive is a **developer platform** and an **agentic workflow platform**. It takes the manual steps out of building,
 shipping and running software, and the infrastructure behind it. A few ideas run through all of it:
 
 - **Agents in the cloud** (planned). Agentic workflows run on cloud compute with a session Jive gives them, not on a laptop that
   has to stay on.
-- **Composable agentic workflows** (early versions built). A workflow is a package built from steps, and a workforce is built from workflows
+- **Composable agentic workflows** (early versions built). A workflow is a package built from steps, and an organization installs the workflows it runs
   ([Workflows](/workflows/)).
 - **Minimal configuration.** A package extends an abstract for its kind and gets its pipeline, its config schema and
   its scaffold from it.
@@ -17,12 +17,12 @@ shipping and running software, and the infrastructure behind it. A few ideas run
 
 - **Developer platform:** the `jive` CLI, the CI/CD pipeline every Jive package runs, and resource provisioning,
   which makes sure every resource a package needs exists in its organization.
-- **Agentic workforce platform:** workforces of agents and code that run an organization's work. A software factory
-  is one kind of workforce, binary decompilation another, a business and its operations another.
+- **Agentic workflow platform:** workflows of agents and code that run an organization's work. A software factory
+  is one set of them, binary decompilation another, a business and its operations another.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="/jive-platforms-dark.svg" />
-  <img alt="Agentic workforce, the outer circle, holding three separate circles: software factory, binary decompilation, and a business and its operations" src="/jive-platforms-light.svg" width="480" />
+  <img alt="Organization, the outer circle, holding three separate circles: software factory, binary decompilation, and a business and its operations" src="/jive-platforms-light.svg" width="480" />
 </picture>
 
 ## A first look
@@ -68,9 +68,9 @@ start, end, outcome and cost. What must happen is enforced by the workflow, not 
 So a business process in Jive is "a running, inspectable, maintainable workflow instead of a fragile chain of manual
 procedures"
 ([architecture §3.3](https://github.com/jive-sh/jive/blob/462dff763e8194b412b3c040feeaf9f854b6a3e1/docs/jive_architecture_discussion.md#33-arbitrary-durable-workflows)).
-A workforce is a set of such workflows, the agents they call, and the resource providers they act through.
-*Built, as early versions:* agentic workflows as a package kind (`jive-abstract-agentic-workflow`) and the workforce that
-runs them (`jive-abstract-agentic-workforce`), both 0.1.0 on npm. How a workflow is drawn and designed, and what isn't
+An organization installs such workflows, holds the resource providers they act through and binds the resources they
+declare. *Built, as early versions:* agentic workflows as a package kind (`jive-abstract-agentic-workflow`) and the
+organization that installs them (`jive-abstract-organization`), both on npm. How a workflow is drawn and designed, and what isn't
 built yet: [Workflows](/workflows/).
 
 ## Agents in the cloud
