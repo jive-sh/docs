@@ -20,6 +20,8 @@ organization's server; the app reads and writes the organization's server direct
 there should be no connector related data in the main jive convex server." This design is being built now.
 [What runs differently today](#what-runs-differently-today) lists what doesn't work this way yet.
 
+Installing a connector requires a connected `github` account because the organization's server uses that connection to commit the dependency to its repository.
+
 Here a person adds DigitalOcean as their organization's Compute connector:
 
 ```mermaid
