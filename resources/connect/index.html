@@ -84,7 +84,7 @@ organization’s server; the app reads and writes the organization’s server di
 <p><strong>Decided</strong> (Alex, 2026-12-02): “connectors belong to organizations and are installed in that organization’s convex.
 there should be no connector related data in the main jive convex server.” This design is being built now.
 <a href="#what-runs-differently-today">What runs differently today</a> lists what doesn’t work this way yet.</p>
-<p>Installing a connector requires a connected <code dir="auto">github</code> account because the organization’s server uses that connection to commit the dependency to its repository.</p>
+<p>Installing a connector needs a git-host account that can write to the organization’s own repository, the one its server deploys from. Installation commits the dependency through the account pinned to that repository.</p>
 <p>Here a person adds DigitalOcean as their organization’s Compute connector:</p>
 <pre class="mermaid">sequenceDiagram
   actor You
