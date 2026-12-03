@@ -39,5 +39,4 @@ organization's npm token.
 
 | Function | Does | Page |
 | --- | --- | --- |
-| `connections:connect` (**Proposed** name) | Stores an organization's credential for a provider | [Connecting an account](/resources/connect/) |
 | Session minting for compute | Hands an agent workflow a session | [Sessions](/server/sessions/) |

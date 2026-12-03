@@ -89,8 +89,10 @@ provision({
    | { status: "refused"; reason: string }
 ```
 
-The server finds the session's organization, that organization's implementation of the provider kind and its
-connected credential. Then it calls the component's `<resource type>.ensure` with the arguments, the caller and the
+The server that holds the organization's connectors finds that organization's implementation of the provider kind and
+its connected credential. That server is the organization's own
+([How an organization adds a connector](/resources/connect/#how-an-organization-adds-a-connector)), and Jive's main
+server today. Then it calls the component's `<resource type>.ensure` with the arguments, the caller and the
 credential.
 
 **Built** today: `provision({ sessionToken, kind, instance, pipeline? })`, for kinds `connector-package-registry` and

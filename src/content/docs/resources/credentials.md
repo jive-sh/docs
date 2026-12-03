@@ -7,6 +7,11 @@ A package's deploy needs a credential for the outside system it publishes to: an
 each organization's credential once. The shared pipeline's deploy job asks Jive for it, and Jive decides from the job's
 GitHub Actions ID token whether to hand it over. So no repository keeps a connector secret of its own.
 
+Today Jive's main server holds the npm connector and its token, and it checks the job's ID token. In the design decided
+on 2026-12-02, connectors run in the organization's own server, which checks its own repositories' ID tokens and lets
+their jobs call its connectors
+([How an organization adds a connector](/resources/connect/#how-an-organization-adds-a-connector)).
+
 **Decided** (Alex, 2026-11-29): "we need to work towards a jive api which venda the right connector tokens to the
 asking pipeline based on the pipeline step permissions from the OIDC token because it's not sustainable for me to
 continually mint new npm tokens." **Built** for npm in `@jive-sh/server` 0.18.0 and jive-sh/jive's pipeline
@@ -79,12 +84,13 @@ the same work.
 
 ## Next connectors
 
-**Proposed**, not built. Each is one module implementing the server's `Connector`
+**Proposed**, not built. Each is one module implementing the `Connector` interface Jive's main server has today
 ([connectors.ts](https://github.com/jive-sh/server/blob/1650e7239e72afbc868f8f3516726c46d7ab6e80/convex/model/connectors.ts)): the variables it
-provides, its permission rule and how it reads the organization's credential. The pipeline needs no change.
+provides, its permission rule and how it reads the organization's credential. Under the 2026-12-02 design these modules
+go with the connectors, into the organization's own server. The pipeline needs no change.
 
 | Connector | Variable | Replaces |
 | --- | --- | --- |
-| Cloudflare | `CLOUDFLARE_API_TOKEN` | The one-hour OAuth access token pasted into `jive-sh/skill-sync-service`; the server would refresh it ([Connecting an account](/resources/connect/)) |
+| Cloudflare | `CLOUDFLARE_API_TOKEN` | The one-hour OAuth access token kept as a repository secret of `jive-sh/skill-sync-service`; the organization's server would refresh it ([Connecting an account](/resources/connect/)) |
 | Expo | `EXPO_TOKEN` | The Expo token in each app repository |
 | GitHub | `GH_PAGES_DEPLOY_TOKEN` | The token a GitHub Pages site's repository keeps so its deploy can push `gh-pages`, which the shared pipeline's `contents: read` can't |

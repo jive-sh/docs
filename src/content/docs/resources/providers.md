@@ -38,16 +38,21 @@ configured managed Convex target, exactly one per organization; deployment must 
 
 ## Connections and calls
 
-Connect code runs in the extension or app and returns a one-time result for the component to exchange. The component
-stores the resulting credential sealed. The installing server derives the caller's organization and holder from its
-own authenticated records. Each operation checks organization ownership, connection reach and resource permission
-before the system's code receives the opened credential. Neither a client nor a job receives the connection token.
+A connector is a dependency of an organization, and its Convex component runs in the organization's own server, not in
+Jive's main server. [How an organization adds a connector](/resources/connect/#how-an-organization-adds-a-connector)
+shows the whole flow, with a diagram. The outside system's sign-in ends at that server: for an OAuth sign-in, the
+system redirects there, and the component swaps the code for tokens. The component stores the resulting credential
+sealed in its own tables. The organization's server learns the caller's account, organization and role from a
+short-lived token Jive's main server signs. Today the connectors are still installed in Jive's main server, which
+reads the caller from its own records. Each operation checks organization ownership, connection reach and resource
+permission before the system's code receives the opened credential. Neither a client nor a job receives the
+connection token.
 
 Every resource type defines create, get, list, update and remove, plus any declared operations. IDs are parsed before
 use; rename destinations and secondary resource arguments require their own grants. A grant can pin the provider's
 immutable resource ID. An implementation that cannot safely honor a pin must refuse that operation.
 
-A pipeline exchanges its OIDC identity through the server for the credential its step is permitted to use. Where a
-provider cannot issue a sufficiently narrow credential, the component performs the permitted operation instead.
-See [Credentials in pipelines](/resources/credentials/), [Connecting an account](/resources/connect/) and
+A pipeline exchanges its OIDC identity with the organization's server (Jive's main server today) for the credential
+its step is permitted to use. Where a provider cannot issue a sufficiently narrow credential, the component performs
+the permitted operation instead. See [Credentials in pipelines](/resources/credentials/), [Connecting an account](/resources/connect/) and
 [Provisioning](/resources/provision/).
