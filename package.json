@@ -40,9 +40,7 @@
       },
       "runsOnPullRequests": true,
       "runsOn": "ubuntu-latest",
-      "requiredSecrets": [
-        "GITHUB_TOKEN"
-      ]
+      "requiredSecrets": []
     },
     "app-github-pages": {
       "buildScript": "build",
@@ -51,6 +49,6 @@
     }
   },
   "devDependencies": {
-    "jive-abstract-app-github-pages": "^0.1.1"
+    "jive-abstract-app-github-pages": "^0.3.0"
   }
 }
