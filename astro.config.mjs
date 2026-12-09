@@ -9,6 +9,7 @@ export default defineConfig({
 		mermaid(),
 		starlight({
 			title: 'Jive',
+			logo: { light: './src/assets/jive-mark-light.svg', dark: './src/assets/jive-mark-dark.svg' },
 			social: [{ icon: 'github', label: 'GitHub', href: 'https://github.com/jive-sh' }],
 			sidebar: [
 				{ label: 'Start here', items: ['introduction'] },
