@@ -29,7 +29,7 @@ scheduled task on Windows).
 | `jive daemons` | Lists every Jive daemon registered on this machine, with its state, executable and log | Built |
 | `jive upgrade` | Upgrades jive with the package manager that installed it | Built |
 | `jive connect <provider kind>` | Connects an organization's account on an outside system ([Connecting an account](/resources/connect/)) | Decided, not built; name proposed |
-| `jive create <kind words…>` | Makes a new package at `packages/<its package name>` in the workspace from the template of `jive-abstract-<kind words joined by hyphens>`, asking for each input the template names or taking it as `--<input> <value>` ([Package names](/packages/names/)). An abstract whose entrypoint exports `abstractCreate` can make an input a choice, listed numbered with a `--<input>` flag checked against its options, and run a post-template hook on the new folder (writing LICENSE, say). For an abstract on npm, the inputs and options come from `jive-daemon`'s create cache, which checks each abstract's registry document every 5 minutes and reloads a new version from its tarball; a workspace build is read directly. Whatever the kind, it also asks for the GitHub repository the package goes in as its own input, `--repository <owner>/<name>`, never derived from the other inputs. It writes files only: creating that repository and `jive load <owner> <name>` come after, as its last line says | Built (0.11.0); choices, hook and create cache built (0.14.0); `--repository` built (0.28.0) |
+| `jive create <kind words…>` | Makes a new package at `packages/<its package name>` in the workspace from the template of `jive-abstract-<kind words joined by hyphens>`, asking for each input the template names or taking it as `--<input> <value>` ([Package names](/packages/names/)). An abstract whose entrypoint exports `abstractCreate` can make an input a choice, listed numbered with a `--<input>` flag checked against its options, and run a post-template hook on the new folder (writing LICENSE, say). For an abstract on npm, the inputs and options come from `jive-daemon`'s create cache, which checks each abstract's registry document every 5 minutes and reloads a new version from its tarball; a workspace build is read directly. Whatever the kind, it also asks for the GitHub repository the package goes in as its own input, `--repository <owner>/<name>`, never derived from the other inputs. Create that repository separately if needed, then add it with `jive load <owner> <name>`. For a managed organization, the CLI also uses it to [choose the infrastructure repository](#creating-a-managed-organization) | Built (0.11.0); choices, hook and create cache built (0.14.0); `--repository` built (0.28.0) |
 
 Before each git or bun command whose output you see, jive prints the command itself on stderr, in teal when stderr is
 a terminal and `NO_COLOR` is not set to a value, as a shell command you could paste and run from where you ran jive:
@@ -49,6 +49,25 @@ completion in your shell.
 
 Commands at jive 0.12.2
 ([program.ts](https://github.com/jive-sh/jive/blob/c8a4ade3e1e9f2a8e9a6bc81fd4e6ff6292d16cb/src/program.ts#L37-L259)).
+
+### Creating a managed organization
+
+```sh
+jive create organization --name acme-infra --organization acme-labs --hosting managed --repository acme/platform
+```
+
+The CLI writes the package to `packages/acme-infra`, creates the Jive organization `acme-labs`, and prints its
+Convex server address. In CLI 0.29.0, `--repository` also identifies the organization's infrastructure repository.
+The repository must already exist to be selected. Jive looks for the full owner and repository name through the
+organization's git host connectors whose connections have repositories enabled. When one choice matches, Jive
+verifies it through that connection and the CLI prints the recorded repository. Its default branch must be `main`.
+
+When Convex confirms the connector query is missing, the command succeeds and prints the organization’s app page.
+Open it as an owner. If the connector is unavailable, retry or choose Set up later and return when it is available.
+You can also finish there when sign-in or a choice is needed. Under **Infrastructure repository**, choose a git host
+connector that offers repositories, enable them for the account that controls the repository, and select it.
+A refusal, an inconclusive server error or a lost selection reply exits with status 1 and prints the same page.
+Keep the rendered package and continue there.
 
 ### Workspace layout
 
