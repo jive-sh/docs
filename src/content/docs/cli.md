@@ -393,6 +393,17 @@ jive-ssh -N -L 127.0.0.1:8080:127.0.0.1:80 user@host
 jive-ssh-sign -Y sign -n file release.tar
 ```
 
+To sign a stream, omit the filename or pass `-`. The signature goes to standard output.
+Save the original bytes for verification. For example, if your trusted `allowed_signers` file lists
+Acme's public key under the principal `acme`, you can sign and verify the archive like this.
+
+```sh
+jive-ssh-sign -Y sign -n file < release.tar > release.stdin.sig
+ssh-keygen -Y verify -f allowed_signers -I acme -n file -s release.stdin.sig < release.tar
+```
+
+Use the same namespace for signing and verification. The `git` namespace requires repository authorization.
+
 An explicit public-key path wins over the shell default. For example, these calls select Studio even with
 `JIVE_SSH_ORG=acme`.
 
