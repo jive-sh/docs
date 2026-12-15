@@ -79,8 +79,9 @@ jive pkg on team site git -- status --short
 
 ### Create a package
 
-Run `jive pkg create library --help` or `jive create library --help` to see usage without starting
-package creation. Neither command prompts for inputs, runs template code or writes files.
+Run `jive pkg create library --help` or `jive create library --help` from any directory.
+Both show usage and list template inputs when they are in the local cache.
+Neither command contacts npm, prompts for inputs, runs template code or writes files.
 
 To create the package, run this inside the workspace.
 
@@ -271,14 +272,15 @@ To inspect a workflow named `list`, use `jive org acme workflow list get`.
 
 ### Manage connectors and use named resources
 
-Use the CLI installed alongside a matching `jive-daemon` and sign in as a person. Jive must confirm your
-current session, membership and role for the selected organization's managed deployment. The daemon checks
-that the deployment supports the exact action and operation before sending each request. Tab completion
-shows available choices. It grants no access.
+Sign in as a person with the CLI installed alongside a matching `jive-daemon`. Jive's
+`organizations:currentMember` must confirm your session, membership, role and the selected organization's
+managed deployment. Each required action must report version 1 support for the exact operation.
+The daemon checks again when you run the command, even if you typed the name yourself.
+Neither Tab completion nor a successful support check grants access.
 
 | Command after `jive org acme` | Requirements |
 | --- | --- |
-| `connector install <connector>` | A current owner chooses the [resource types to request](/resources/connect/#manage-connectors-from-the-cli) for an available connector. All start unchecked. |
+| `connector install <connector>` | A current owner chooses the [resource types to request](/resources/connect/#manage-connectors-from-the-cli) for an available connector. All start unchecked. Installation grants no permissions. |
 | `connector uninstall <mount>` | A current owner gives the installed name from `connector list`. The deployment must be able to [verify safe removal](/resources/connect/#manage-connectors-from-the-cli). The standard template cannot do this. |
 | `resource <provider>.<resource-name> <operation> [--input <json>]` | The organization must publish the [named resource](/resources/provision/#organization-resources). You need permission for the operation on its assigned connection. |
 
@@ -289,8 +291,8 @@ you can inspect the repository without changing your Git setup.
 jive org acme resource git-host.site get
 ```
 
-For a repository, only `get` is available. Neither bundled provider, `git-host` or `static-site-host`,
-declares an idempotent `provision` operation. The CLI omits it from completion and rejects it if typed.
+For a repository, only `get` is available. The bundled providers `git-host` and `static-site-host` do not
+declare an idempotent `provision` operation. Tab omits it and the CLI rejects it if you type it.
 Keep [deployment jobs](#older-installations-and-ci) on their existing commands.
 
 ### Create and move tasks

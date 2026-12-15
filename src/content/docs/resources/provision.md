@@ -55,12 +55,16 @@ as `CONVEX_DEPLOY_KEY`.
 
 In the [CLI v2 preview](/cli/#manage-connectors-and-use-named-resources), a signed-in member can use a resource
 that the organization publishes by name. The standard template publishes none. Each name must identify one
-resource instance on one connection. The organization can publish a workflow's binding explicitly.
-You do not inherit the workflow's or a CI job's permissions.
+resource instance on one connection. The organization can explicitly publish a workflow's binding.
+That gives you no new permissions. You cannot use the workflow's or a CI job's permissions.
+
+The connection must be current and have the resource type enabled. On each call, the connector checks
+whether it can reach the instance and whether you may perform the operation. The CLI never switches
+accounts after a refusal. How to choose among several eligible accounts is still under review.
 
 For example, suppose `acme` publishes `git-host.site` for the GitHub repository `team/web`. The organization
-must declare the repository and its owner by their permanent IDs. The assigned connection must have
-repositories enabled. Your account must already have `read` permission for that repository on that connection.
+must declare the host and the permanent IDs of the repository and its owner. Your account must already
+have `read` permission for that repository on the assigned connection.
 
 ```sh
 jive org acme resource git-host.site get
@@ -73,20 +77,21 @@ owner. The Jive organization is `acme`.
 {"id":"team/web","organization":"Team","name":"Web","immutableId":"42","ownerImmutableId":"17"}
 ```
 
-The managed deployment must support `Index` on `namedResources:index` and the matching operation on
-`namedResources:call`. The CLI and the organization must both recognize the provider and resource type.
+The managed deployment must report version 1 support for `Index` on `namedResources:index` and the matching
+operation on `namedResources:call`. The CLI and the organization must both recognize the provider and resource type.
 
 | Operation on `namedResources:call` | What you can request |
 | --- | --- |
 | `GetRepository` | Only `get` for a Git repository. It takes no arguments. |
-| `Operation` | For a Git host organization or a static site, `get`, `create`, `update` or `remove` where the connector permits it. The CLI excludes `list`, site publishing and publication status. |
+| `Operation` | For a Git host organization, `get` requires `read`. For a static site, `get` requires `publish`. Both types require `administer` for `create`, `update` and `remove`. The connector must implement the operation. |
 | `Provision` | The provider must declare `provision` with `idempotent: true` so repeating the request is safe. Neither `git-host` nor `static-site-host` does. |
 
-Pass operation arguments as one JSON object with `--input`. The default is `{}`. Use the provider's
-`spec` for `create` and `changes` for `update`. The request must keep the bound resource ID.
-Never include credentials or override the caller, connection or resource ID.
+Pass operation arguments as one JSON object with `--input`. The default is `{}`. Use `spec` for `create`
+and `changes` for `update`. The request must keep the bound resource ID. Never include credentials
+or override the caller, connection or resource ID.
 
-The preview cannot provision named resources. It never substitutes `create` or the deployment command.
+The preview excludes `list`, site publishing and publication status. It omits `provision` from Tab
+completion and rejects it if you type it. It never substitutes `create` or the deployment command.
 Keep [npm publishing jobs](#who-may-ask) on their existing provisioning path.
 
 ## The server call
