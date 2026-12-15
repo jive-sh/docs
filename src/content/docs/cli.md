@@ -164,6 +164,22 @@ checkout, including repositories that will appear only after cloning.
 Each Jive organization declares the repositories it owns. Jive checks the declarations of the organizations
 you belong to. Two organizations can declare the same repository. Each eligible Git host connection in
 those organizations counts as one match. A repository's deployment assignment stays separate.
+
+In the proposed organization template, add the repository to `jive.organization.repositories` in the
+organization package's `package.json`. This example shows one entry for `team/site`.
+
+```json
+{
+  "host": "github.com",
+  "id": "team/site",
+  "immutableId": "42",
+  "ownerImmutableId": "9"
+}
+```
+
+Use the actual repository and owner IDs from the Git host. Jive checks both IDs so a transfer or a new
+repository with the old name cannot inherit the selection. The declaration itself grants no access.
+
 This workspace spans two organizations.
 
 | Repository | Eligible connections | Result |
@@ -194,14 +210,15 @@ A confirmed empty result is the only reason to treat a repository as unmatched.
 
 **Pending.** Each organization owns one SSH key for commit signing and Git transport across all its connections.
 A v2 personal account has no SSH key. The private key stays encrypted on the organization's server, which signs
-requests after checking access. When a Git host is connected, its connector checks registration for both
+requests after checking access. When an owner approves key registration, the connector checks both
 authentication and signing and adds the public key wherever it's missing. If registration fails, the error
 identifies the connection. Other keys stay in place.
 On GitHub, each new entry is titled `Jive - <org>`, for example `Jive - acme`. The connector checks the
 public key itself, so an entry with a different title does not create a duplicate.
 
 Personal login saves one public key per authorized organization at `~/.jive/ssh/<org>.pub`. Both Acme connections
-above use `~/.jive/ssh/acme.pub`. The filename selects a key. Jive checks the stable organization ID, current
+above refer to `~/.jive/ssh/acme.pub`. Each connection still needs [matching host registrations](/resources/providers/#git-host-connections).
+The filename selects a key. Jive checks the stable organization ID, current
 account and key separately. A copy of the file grants no access.
 
 - Jive removes stale files on rename, revocation or loss of membership. Login refreshes the filename after a

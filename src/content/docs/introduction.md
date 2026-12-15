@@ -127,7 +127,7 @@ uses [one SSH key](/cli/#organization-ssh-keys) across its connections.
 If your CLI uses an account key, keep the [existing checkout and deployment commands](/cli/#older-installations-and-ci)
 until you can migrate. For [SSH and file signing outside Git](/cli/#choose-an-organization-for-direct-use),
 the pending v2 setting `JIVE_SSH_ORG=acme` selects a key only when you omit the path. Git's explicit repository
-key takes precedence. Direct access requires separate permission.
+key takes precedence. Only current organization owners can use the key for direct SSH or file signing.
 
 ## What Jive borrows from Brazil and Version Sets
 

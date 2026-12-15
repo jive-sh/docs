@@ -40,12 +40,17 @@ Existing organizations reuse their configured managed Convex target. Deployment 
 **CLI v2 preview, pending organization Git access.** A Git host connection identifies a connected account.
 The CLI uses the Git host resource provider for the repository's identity, the authorized SSH remote and the
 commit name and email for that connection. For GitHub, `jive-connector-github` implements the provider.
-The same organization can have several eligible connections with different authors.
+Several connections can supply different authors. The proposed GitHub implementation reads the connected
+account's public name and email. If either is missing, the CLI cannot configure the author for that connection.
 
-The organization owns the SSH key shared by those connections. On connection, the connector checks the
-host's authentication and signing registrations and adds only missing registrations for the organization's
-public key. A failure identifies the affected connection and leaves other keys alone. Registering the key
-doesn't grant a person access to a repository or SSH server.
+During sign-in an owner can authorize registration of the organization's SSH key. Choose the repository
+resource and check the SSH option, then confirm the account on the host's approval screen. The connector
+checks authentication and signing separately. It adds only missing registrations, titled `Jive - <org>` on
+GitHub. Registering the key grants no additional repository permissions.
+
+[GitHub rejects an authentication key already attached to another account or repository](https://docs.github.com/en/authentication/troubleshooting-ssh/error-key-already-in-use).
+If registration fails, the account may still be connected. Jive reports which connection cannot use SSH
+and leaves the original registration in place. Check the account before retrying.
 
 See [Git in a mixed workspace](/cli/#git-in-a-mixed-workspace) for how the CLI selects connections, and
 [organization SSH keys](/cli/#organization-ssh-keys) for how signing access is checked.
