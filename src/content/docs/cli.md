@@ -231,8 +231,11 @@ above refer to `~/.jive/ssh/acme.pub`. Each connection still needs [matching hos
 The filename selects a key. Jive checks the stable organization ID, current
 account and key separately. A copy of the file grants no access.
 
-- Jive removes stale files on rename, revocation or loss of membership. Login refreshes the filename after a
-  rename and the key after rotation. A new account cannot reuse the previous account's selections or keys.
+- After a key rotation or organization rename, run `jive user whoami`. When Jive confirms the same organization
+  ID, it updates the cached key or saves it under the new name and removes the old file. For example, if
+  `acme` becomes `acme-labs`, use `~/.jive/ssh/acme-labs.pub` in place of `~/.jive/ssh/acme.pub`.
+- Jive removes the cached key when it confirms revocation or loss of membership. If another organization
+  takes the old name, it cannot inherit that key. Sign in again to load keys for new memberships.
 - `jive user logout` invalidates personal signing access and removes the cached public keys, including a legacy
   `~/.jive/ssh/account.pub`. It leaves the [machine credential](/server/sessions/#signing-a-program-in-with-a-passkey)
   and any pipeline session in place.
