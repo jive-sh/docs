@@ -52,9 +52,12 @@ Both `jive user whoami` and `jive whoami` renew a confirmed personal session. Bo
 Scripts that need just the account line can keep using `jive whoami`.
 
 Run `jive user logout` to cancel a pending personal sign-in and sign out the CLI and browser extension on this
-machine. Use the CLI installed alongside the daemon on macOS or Linux. If the daemon cannot confirm logout,
-the command reports an error. Other machines, this machine's device credential and an existing CI session
-stay intact. [Organization key cleanup](#organization-ssh-keys) is part of the pending Git changes.
+machine. Jive removes its [cached organization public keys](#organization-ssh-keys) and the legacy
+`~/.jive/ssh/account.pub`. It keeps your device credential, unrelated SSH keys and any active CI session.
+Other machines stay signed in.
+
+Use the CLI installed alongside the daemon on macOS or Linux. If the daemon cannot confirm cleanup, the
+command reports an error. You can repeat `jive user logout` to finish cleanup even after the session has ended.
 
 In a GitHub Actions job with `id-token: write`, `jive user login --cicd` exchanges the job's OIDC identity
 for a pipeline session without a passkey. Keep [existing pipeline commands](#older-installations-and-ci)
