@@ -21,10 +21,13 @@ package extends is its dependency on that abstraction, in its `package.json`.
 
 ## How the CLI finds packages by name
 
-- `jive create <kind words…>` makes a package from the abstraction named `jive-abstract-` followed by the words joined
-  with hyphens: `jive create app expo` scaffolds a package extending `jive-abstract-app-expo`. **Built** (jive 0.11.0).
-- `jive provision <kind> <name>` makes sure a resource exists through the connector the organization configured for
-  that kind ([Provisioning](/resources/provision/)).
+- In the [CLI v2 preview](/cli/#create-a-package), `jive pkg create <kind words…>` joins the kind words with
+  hyphens after `jive-abstract-`. For example, `jive pkg create app expo --repository team/mobile` uses
+  `jive-abstract-app-expo`. The template names the package independently of the repository. Older CLIs use
+  `jive create app expo` and support `--repository` from 0.28.0.
+- Deploy hooks use [`jive provision <kind> <name>`](/resources/provision/) for a resource instance.
+  The [pending organization commands](/cli/#pending-organization-commands) use a short provider name and
+  a resource name, as in `git-host.site`.
 
 ## An abstraction's CLI drops "abstract"
 

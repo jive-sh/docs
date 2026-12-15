@@ -17,12 +17,12 @@ where each organization's server is, and the public [package index](/packages/in
 organization's server; the app reads and writes the organization's server directly.
 
 **Decided** (Alex, 2026-12-02): "connectors belong to organizations and are installed in that organization's convex.
-there should be no connector related data in the main jive convex server." This design is being built now.
-[What runs differently today](#what-runs-differently-today) lists what doesn't work this way yet.
+there should be no connector related data in the main jive convex server." The [deployment notes](#what-runs-differently-today)
+distinguish older installations from organizations that host their own connectors.
 
 Installing a connector needs a git-host account that can write to the organization’s own repository, the one its server deploys from. Installation commits the dependency through the account pinned to that repository.
 
-Here a person adds DigitalOcean as their organization's Compute connector:
+The following diagram illustrates the proposed DigitalOcean connection flow.
 
 ```mermaid
 sequenceDiagram
@@ -95,74 +95,35 @@ connector components into all org's servers ahead of time to make things snappy 
 
 ### What runs differently today
 
-- **The connectors are still installed in Jive's main server**
-  ([convex.config.ts](https://github.com/jive-sh/server/blob/f579dd30b7d4d28bba4fe41ed94eac0a0d74f810/convex/convex.config.ts#L45-L47),
-  DigitalOcean's among them), and its own HTTP route takes the OAuth callback
-  ([http.ts](https://github.com/jive-sh/server/blob/f579dd30b7d4d28bba4fe41ed94eac0a0d74f810/convex/http.ts#L93-L100)).
-  So Jive's main server plays the organization's server's part in the diagram: it starts the sign-in, keeps the
-  one-time secret and state, swaps the code and seals the tokens.
-- **Committing the dependency to the organization's repository isn't built.** The connectors an organization can
-  connect are the ones Jive's main server installs.
-- **Connector details aren't built.** Jive's main server doesn't yet serve an uninstalled connector's identity from
-  its npm package. Planned.
+Older installations use [connectors in Jive's main server](https://github.com/jive-sh/server/blob/f579dd30b7d4d28bba4fe41ed94eac0a0d74f810/convex/convex.config.ts#L45-L47)
+and its [OAuth callback](https://github.com/jive-sh/server/blob/f579dd30b7d4d28bba4fe41ed94eac0a0d74f810/convex/http.ts#L93-L100).
+The organization template also supports [installing dependencies](https://github.com/jive-sh/jive-abstract-organization/blob/c7801bd7fb107188b0bb54179224defb56716a52/src/template/src/convex/dependencies.ts#L6-L17)
+and [listing connectors](https://github.com/jive-sh/jive-abstract-organization/blob/c7801bd7fb107188b0bb54179224defb56716a52/src/template/src/convex/connectors.ts#L6-L13)
+on the organization's own server. The commands you can use depend on which features your organization has deployed.
 
 ## Connecting from the CLI, through the extension
 
-**Decided** (Alex, 2026-11-04): "The frontend code gets invoked by some jive extension to navigate someone to the right
-screens in order to generate the credential blob, then the credential blob is handed from that code to the extension
-which hands it to the daemon which hands it to jive. This implies jive has some connect API as well as an accompanying
-CLI command." Not built. Since the 2026-12-02 design, the credential goes to the organization's own server, as in the
-app's flow above.
+In the [CLI v2 preview](/cli/#inspect-an-organization), `jive org acme connector list` shows the names of
+connectors installed in the managed organization `acme`. A connector can appear here before anyone connects
+an account. One installation can serve several accounts or providers.
 
-```mermaid
-sequenceDiagram
-  participant CLI as jive connect
-  participant D as Jive daemon
-  participant X as Jive extension
-  participant F as provider's frontend code
-  participant S as organization's server
-  participant C as provider's Convex component
-  CLI->>D: connect package-registry
-  D->>X: open the connect flow for the org's implementation (npm)
-  X->>F: run it in the person's browser
-  F-->>X: credential { blob, expiresAt, refreshable }
-  X->>D: credential
-  D->>S: connections:connect(organization token, providerKind, credential)
-  S->>C: connection.connect(credential)
-  C-->>S: connected { account }
-  S-->>D: connected
-  D-->>CLI: connected as <account>
-```
-
-1. **`jive connect <provider kind>`** (**Proposed** name). The CLI asks the daemon, which holds the machine's
-   session. The provider kind completes from the providers of the organization’s connectors, as for `provision`.
-2. **The daemon to the extension.** The daemon tells the extension which implementation the organization configured.
-3. **The extension runs the provider's frontend code** (`src/connect/` in the implementation, **Proposed**) in the
-   person's own browser, where they are already signed in to the outside system. It opens the system's own pages, in
-   order, until the system issues a credential.
-4. **To the organization's server.** The credential goes extension → daemon → `connections:connect` on the
-   organization's server (**Proposed** name), with a short-lived token for the organization from Jive's main server,
-   as in the app's flow. It never passes through the CLI or Jive's main server.
-5. **The organization's server checks it** with the component's `connection.connect`, then the component stores it
-   sealed in its own tables. From then on, the component uses it for every call it gets.
-6. **Refresh.** Before a refreshable credential expires, the organization's server calls `connection.refresh` and
-   stores the new one. A credential that can't be refreshed shows as expiring, and the person runs `jive connect`
-   again.
+**Pending.** The [connector commands](/cli/#pending-organization-commands) include `jive org acme connector install github`
+and `jive org acme connector uninstall github`. Installation starts with no resources selected. Choosing which
+resources the connector may manage grants no access by itself. Connecting an account still requires the
+outside system's consent. See [Git host connections](/resources/providers/#git-host-connections) for the
+organization's SSH key and the connection's Git author.
 
 ### What exists today
 
-**Built:** the daemon side, in jive 0.8.0 and later. The extension's daemon is `jive-daemon`, the one daemon
-`@jive-sh/jive` installs. Chrome starts jive's `jive-native-host` command, which relays the extension's messages to the daemon's
-socket, `~/.jive/jive-daemon.sock`; at each start the daemon registers that host with Chrome and Chromium on macOS and
-Linux (not yet on Windows). The extension never holds a session: it asks the daemon, which uses the session
-`jive login` keeps, and can start a sign-in for it
-([protocol.ts](https://github.com/jive-sh/jive/blob/fc7ac076f46e489f4028186b4ce8053e332622d9/src/modules/extension-daemon/protocol.ts)).
+Chrome starts `jive-native-host` to relay the extension's messages to `jive-daemon` on
+`~/.jive/jive-daemon.sock`. The daemon uses the machine's [personal session](/server/sessions/). The
+extension can request sign-in without holding the session itself. The daemon registers the native host with
+Chrome and Chromium on macOS and Linux
+([native messaging protocol](https://github.com/jive-sh/jive/blob/6a7edbdd19e04e827f8da14dd75cd2764f5526f8/src/modules/extension-daemon/protocol.ts)).
 
-**Built, unpublished:** `@jive-sh/extension` exists on Alex's machine as a proof of concept, with no GitHub repository
-and no release.
-
-The protocol carries an npm credential only, and nothing accepts it yet: until something does, the daemon answers the extension that it isn't ready, so the extension stops before it changes anything on npm. So steps 2
-to 4 exist for npm in prototype form, and steps 1, 5 and 6 don't exist.
+For npm passkey setup, `jive npm-passkey --repository team/site` uses the registered repository to select
+its organization's passkey. Follow the browser prompts to add a security key on npm. This command doesn't
+install a connector or change Git access.
 
 ## An OAuth sign-in as the credential
 
@@ -196,9 +157,8 @@ creating an API token:
 4. The access token, stored as `jive-sh/skill-sync-service`'s `CLOUDFLARE_API_TOKEN` repository secret, deployed that
    Worker through its pipeline.
 
-The access token stops working after an hour and nothing refreshes it yet, so that secret is scaffolding. In the
-design above, the daemon hands the whole sign-in to `connections:connect`, the organization's server keeps the refresh token, and
-`connection.refresh` keeps the access token current. Not built.
+The access token stops working after an hour and nothing refreshes it yet, so that secret is scaffolding. In the proposed flow,
+the organization's server keeps the refresh token and renews the access token.
 
 ## Open questions
 

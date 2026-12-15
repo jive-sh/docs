@@ -8,95 +8,58 @@ already exists comes back `ready`.
 
 ## The CLI
 
-**Decided** (Alex, 2026-11-04): "For provision, shouldn't kind be any kind of resource? And then the resource's
-creation args need to be supplied. If we're adding a resource provider, both the resource provider and the type of
-resource on that provider must be supplied."
+Keep `jive provision <kind> <name>` in existing deploy hooks. The CLI reads the instance from `--instance '<json>'`,
+then `jive.resources.<kind>.<name>` in `./package.json` if the flag is absent. If neither supplies an instance,
+the default is `{ "packageName": "<name>" }` for `connector-package-registry` and `{ "name": "<name>" }` for
+`convex-deployment`. See [how the CLI selects the instance](https://github.com/jive-sh/jive/blob/6a7edbdd19e04e827f8da14dd75cd2764f5526f8/src/program.ts#L309-L404).
 
-```sh
-jive provision <provider kind> <resource type> <name>
-jive provision package-registry package @my-scope/some-package
-```
-
-- `<provider kind>` completes from the providers of the organization’s connectors, and `<resource type>` from the
-  types that provider defines.
-- **Proposed:** the creation arguments come from the package's `package.json`, under
-  `jive.resources.<provider kind>.<resource type>.<name>`. A flag per argument, generated from the resource type's
-  schema, overrides them.
-
-**Built** today: `jive provision <kind> <name>`. The instance is `--instance '<json>'`, else
-`./package.json`'s `jive.resources.<kind>.<name>`, else `{ "name": <name> }`
-([program.ts](https://github.com/jive-sh/jive/blob/a679459/src/program.ts#L225-L324)). While the server answers that
-another deploy is provisioning the same instance, it asks again for up to 10 minutes
-([provisioning](https://github.com/jive-sh/jive/blob/a679459/src/modules/provisioning/impl.ts#L26-L45)). It prints the
-instance's outputs as one JSON object on stdout, `{}` for a kind with none, and every other line on stderr, so a
-deploy hook reads them through a pipe. Outputs may be secret: a hook keeps them out of its log.
+The command prints one JSON object on stdout, `{}` when there are no outputs. Logs go to stderr. If another
+deploy is provisioning the same instance, the CLI retries for up to ten minutes. **Treat stdout as secret.**
+Pipe it directly to the program that consumes the result. Don't echo it, send it through `cat` or `tee`, or
+capture it in a transcript.
 
 ### Who may ask
 
-**Decided** (Alex, 2026-11-29): "I've told you 1k+ times that jive provision APIs take a session token or a pipeline
-OIDC token." **Built** for every kind, in jive 0.17.0 and the server's 0.25.0:
+- **Convex deploy job.** The pinned deploy hook runs `jive login --cicd` and captures the output of
+  `jive provision convex-deployment acme`. The job's GitHub identity determines the repository and environment.
+  Omit `--repository` and `--environment`. The deployment requires the shared pipeline's deploy job on `main`
+  after a push or manual run.
+- **npm publishing job.** With [direct npm provisioning](https://github.com/jive-sh/jive/blob/6a7edbdd19e04e827f8da14dd75cd2764f5526f8/src/modules/provisioning/impl.ts#L63-L89),
+  `jive provision connector-package-registry @team/site` uses GitHub Actions OIDC directly with the organization's
+  server. It requires the repository's configured npm connection and existing publish permission. Omit
+  `--repository` and `--environment`. If an older directory needs the organization's name and it differs from the
+  GitHub owner, set `JIVE_ORGANIZATION` to the Jive organization name. Keep the existing sign-in step for hooks
+  pinned to a CLI that requires one.
+- **Organization owner.** For personal Convex provisioning, supply `--repository <owner>/<repo>` for the
+  registered pipeline repository. `--environment <name>` goes only with `--repository` when the kind needs it.
+  The installed CLI asks `jive-daemon` to use your session. The server checks current ownership. The CLI refuses
+  a terminal, file or socket as stdout. A pipe can still lead to a log, so check what reads it. Personal sessions
+  cannot use the CLI's direct npm publishing path.
 
-- **A deploy job** runs `jive login --cicd`, which trades its OIDC token for a pipeline session, then `jive provision`.
-  Its own claims say which repository and environment it is. For an npm package it must run on a protected branch or
-  tag. For a Convex server it needs no protection, since GitHub protects no branch of a private repository on a free
-  plan: it must be the deploy job of Jive's shared pipeline, on main, after a push or a manual run.
-- **A person** runs `jive provision` anywhere else. `jive-daemon` asks with their session, so the token never leaves it,
-  and they name the pipeline that will use the resource:
+An owner's personal session can obtain a one-hour deploy key for a managed server. Code deployed with
+the key stays on the server after the key expires. Personal provisioning excludes connector credentials,
+organization npm tokens and self-hosted server admin keys.
 
-  ```sh
-  jive provision convex-deployment my-org --repository my-org/my-org-organization | <program that uses it>
-  jive provision connector-package-registry @my-scope/some-package --repository my-org/some-package --environment latest | cat
-  ```
-
-  The repository must be registered to an organization whose record names their account as its owner. A repository
-  registered to none and one of another account's organization are refused with the same words. Everything after that is
-  decided as it is for a deploy job: which server the repository may deploy to, what it is bound to, and what a key may
-  be minted for.
-
-Outside a deploy job the outputs go only to a pipe. With standard output a terminal, a file or a socket, `jive provision`
-asks nothing and exits 1. A pipe is all jive can see: an agent's shell tool, a script's capture or a CI step is often
-one too, and then the credential lands in its transcript or log, so name the program that reads it.
-
-**What a person's session can do:** get a deploy key, good for one hour, for an organization their account owns. Whoever
-holds that session can deploy code to the organization's server, and the code stays after the key expires. A person gets
-no connector's credential, no organization's npm token and, since the server's 0.27.0, no self-hosted server's admin key;
-those go only to a deploy job.
-
-Two kinds are built:
+### Instance inputs and outputs
 
 | Kind | Instance | Outputs | Implementation |
 | --- | --- | --- | --- |
-| `connector-package-registry` | `{ "packageName": "@scope/name" }` | none | `jive-connector-package-registry-npm`: the package on npm, with a trusted publisher for the pipeline's workflow and environment |
+| `connector-package-registry` | `{ "packageName": "@scope/name" }` | none | The npm connector registers the package and trusted publisher for the pipeline workflow and environment |
 | `convex-deployment` | `{ "name": "<organization>" }` | `hosting`, `url`, and `deployKey` (managed) or, to a deploy job only, `adminKey` (self-hosted) | Built into `@jive-sh/server`: the organization's own Convex server, bound to one repository; the deploy key can push code and run functions, expires after an hour and is stored nowhere |
 
-An organization's Convex app deploys with `convex-deployment`: its deploy hook runs
-`jive provision convex-deployment <name>`, then `convex deploy` with `CONVEX_DEPLOY_KEY` set to the printed
-`deployKey`, so only Jive's server holds a Convex credential.
+The organization's deploy hook reads the JSON privately, masks the key in CI and passes it to `convex deploy`
+as `CONVEX_DEPLOY_KEY`.
+
+## Organization resources
+
+**Pending in CLI v2.** The [organization commands](/cli/#pending-organization-commands) select a named
+resource with `<provider>.<resource-name>`. For example, `jive org acme resource package-registry.widget provision`
+would ensure that Acme's `widget` resource exists. An operation can take `--input '<json>'`. Never put credentials
+in command arguments. Which connection serves a resource with multiple eligible accounts is still open.
 
 ## The server call
 
-**Proposed** shape:
-
-```ts
-provision({
-  sessionToken: string,
-  providerKind: string,   // "package-registry"
-  resourceType: string,   // "package"
-  args: unknown,          // checked against the resource type's schema
-}) → { status: "ready"; resourceId: string; resource: unknown }
-   | { status: "inProgress"; retryAfterSeconds: number }
-   | { status: "personNeeded"; reason: string; url: string }
-   | { status: "refused"; reason: string }
-```
-
-The server that holds the organization's connectors finds that organization's implementation of the provider kind and
-its connected credential. That server is the organization's own
-([How an organization adds a connector](/resources/connect/#how-an-organization-adds-a-connector)), and Jive's main
-server today. Then it calls the component's `<resource type>.ensure` with the arguments, the caller and the
-credential.
-
-**Built** today: `provision({ sessionToken, kind, instance, pipeline? })`, for kinds `connector-package-registry` and
-`convex-deployment`. `pipeline` is `{ repository: { owner, name }, environment? }`: a person must name it, and a deploy
-job that names one is refused. A `ready` answer carries `outputs` when the kind has any
-([provision.ts](https://github.com/jive-sh/server/blob/40ae14e/convex/provision.ts#L17-L37)).
-`packages:provision` is its older form for npm packages, which `jive-abstract-library`'s deploy calls.
+For the session-based path, `provision({ sessionToken, kind, instance, pipeline? })` accepts a named pipeline
+from a person and rejects it from a job. A `ready` answer carries `outputs` when the kind has any
+([server implementation](https://github.com/jive-sh/server/blob/40ae14e9aa9bf6cf4cac4b8a3b0e022905cc6b73/convex/provision.ts#L17-L37)).
+Older npm hooks may use `packages:provision`. Keep their pinned [deployment contract](/packages/cicd/#cli-compatibility).

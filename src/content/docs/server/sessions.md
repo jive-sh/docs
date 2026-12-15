@@ -1,9 +1,9 @@
 ---
 title: Sessions
-description: Every Jive call takes a session token, and there are exactly three ways to get one.
+description: How people and pipelines sign in, and how the device credential differs from an organization’s SSH key.
 ---
 
-Every call to the Jive server takes a session token and nothing else. Signing in is how a caller gets one.
+A session identifies a person, a pipeline or a workflow. Each operation still requires permission.
 
 **Decided** (Alex, 2026-11-01): "a session should only be obtainable via human passkey, cicd oidc token exchange, or
 jive mints a token and hands it off to a compute provider running an agent workflow. So three methods and only 2 of
@@ -14,6 +14,10 @@ them are available via cli".
 | Passkey | A person, in the browser at jive.sh, or approving a program's sign-in request | `jive login` | Built |
 | CI/CD OIDC exchange | A deploy job, trading its GitHub Actions ID token | `jive login --cicd` | Built |
 | Minted by Jive | An agent workflow on a compute provider | none | Not built; waits for the compute resource type |
+
+In the [CLI v2 preview](/cli/#sign-in-and-choose-an-organization), the corresponding commands are
+`jive user login` and `jive user login --cicd`. Keep the spellings above for older clients and pinned jobs.
+[Direct npm provisioning](/resources/provision/#who-may-ask) uses the publishing job's OIDC identity directly.
 
 ## Signing a program in with a passkey
 
@@ -59,6 +63,16 @@ the Jive app, with a notification naming the programs, the machine, its trust an
 the passkey grants the program its session
 ([approvalDevices.ts](https://github.com/jive-sh/server/blob/371b2dadf7ba5898fe86bb914c490075f4589bd3/convex/approvalDevices.ts#L9-L21)).
 Not yet tested on a real phone.
+
+## Signing out on a machine
+
+In the CLI v2 preview, `jive user logout` cancels any pending personal login and removes the local personal
+session used by the CLI and extension. It leaves the device credential, other devices and an existing pipeline
+session intact. The device credential proves which machine signed in. It cannot sign Git commits.
+
+**Pending organization Git access.** Login will cache the public keys of authorized organizations. Personal
+logout will end signing access and clear those keys and the legacy account public key. See
+[organization SSH keys](/cli/#organization-ssh-keys) for filenames, rotation and revocation.
 
 ## Signing a pipeline in
 

@@ -5,7 +5,7 @@ description: Connector contracts, the resource types a provider offers, and the 
 
 A provider is a kind of outside system an organization uses. Its connector supplies resources such as repositories,
 packages or sites. A workflow declares resources by provider and type, and the organization binds those declarations
-to resources of its connectors. The resource-binding implementation is being reviewed; it is not deployed yet.
+to resources of its connectors. Availability depends on the organization's deployed version.
 
 ## Packages
 
@@ -15,36 +15,50 @@ connectors are `jive-connector-*`. Each package declares what it extends as a de
 | Layer | Package | Defines |
 | --- | --- | --- |
 | Shared abstract | jive-abstract-connector | Connections, grants, credential handling and the Convex component shape |
-| Provider abstract | jive-abstract-connector-git-host | Resource types and each type's CRUD contract |
-| Implementation | jive-connector-git-host-github | Browser connect code and the component that calls GitHub |
+| Provider abstract | jive-abstract-resource-provider-git-host | Resource types and each type's CRUD contract |
+| Implementation | jive-connector-github | Browser connect code and the component that calls GitHub |
 
-The shared connector abstract is a library; each provider abstract supplies its own CLI for scaffolding, building,
-auditing and publishing implementations.
+The Git host provider is a library. The shared connector abstract supplies the `jive-connector` CLI for
+building, auditing and publishing implementations.
 
 ## Providers and resource types
 
 | Provider | Resource types | Implementation |
 | --- | --- | --- |
-| git-host | organization, repository | jive-connector-git-host-github |
+| git-host | organization, repository | jive-connector-github |
 | package-registry | organization, package | jive-connector-package-registry-npm |
 | static-site-host | site | jive-connector-static-site-host-github-pages |
 | domain-host | zone, record | No implementation in this change |
 | backend-host | Convex server | jive-connector-backend-host-convex |
 | task-board | board, task | jive-connector-task-board-jira |
 
-The shared abstract and package-registry provider abstract are published at 0.5.1. The other five provider abstracts
-and the implementations are under review and have not completed release. Jira operations remain read only. Existing organizations must reuse their
-configured managed Convex target, exactly one per organization; deployment must not provision a replacement target.
+Jira operations remain read only.
+Existing organizations reuse their configured managed Convex target. Deployment must leave that target in place.
+
+## Git host connections
+
+**CLI v2 preview, pending organization Git access.** A Git host connection identifies a connected account.
+The CLI uses the Git host resource provider for the repository's identity, the authorized SSH remote and the
+commit name and email for that connection. For GitHub, `jive-connector-github` implements the provider.
+The same organization can have several eligible connections with different authors.
+
+The organization owns the SSH key shared by those connections. On connection, the connector checks the
+host's authentication and signing registrations and adds only missing registrations for the organization's
+public key. A failure identifies the affected connection and leaves other keys alone. Registering the key
+doesn't grant a person access to a repository or SSH server.
+
+See [Git in a mixed workspace](/cli/#git-in-a-mixed-workspace) for how the CLI selects connections, and
+[organization SSH keys](/cli/#organization-ssh-keys) for how signing access is checked.
 
 ## Connections and calls
 
-A connector is a dependency of an organization, and its Convex component runs in the organization's own server, not in
-Jive's main server. [How an organization adds a connector](/resources/connect/#how-an-organization-adds-a-connector)
-shows the whole flow, with a diagram. The outside system's sign-in ends at that server: for an OAuth sign-in, the
-system redirects there, and the component swaps the code for tokens. The component stores the resulting credential
+In the organization template, the connector is a dependency whose Convex component runs on the organization's server.
+[How an organization adds a connector](/resources/connect/#how-an-organization-adds-a-connector)
+shows the whole flow, with a diagram. After OAuth sign-in, the outside system redirects to the organization's server.
+The component swaps the code for tokens. The component stores the resulting credential
 sealed in its own tables. The organization's server learns the caller's account, organization and role from a
-short-lived token Jive's main server signs. Today the connectors are still installed in Jive's main server, which
-reads the caller from its own records. Each operation checks organization ownership, connection reach and resource
+short-lived token Jive's main server signs. On [older installations](/resources/connect/#what-runs-differently-today), Jive's main server
+hosts the connector and reads the caller from its own records. Each operation checks organization ownership, connection reach and resource
 permission before the system's code receives the opened credential. Neither a client nor a job receives the
 connection token.
 
@@ -52,7 +66,7 @@ Every resource type defines create, get, list, update and remove, plus any decla
 use; rename destinations and secondary resource arguments require their own grants. A grant can pin the provider's
 immutable resource ID. An implementation that cannot safely honor a pin must refuse that operation.
 
-A pipeline exchanges its OIDC identity with the organization's server (Jive's main server today) for the credential
+A pipeline presents its OIDC identity to the server that hosts the connector for the credential
 its step is permitted to use. Where a provider cannot issue a sufficiently narrow credential, the component performs
 the permitted operation instead. See [Credentials in pipelines](/resources/credentials/), [Connecting an account](/resources/connect/) and
 [Provisioning](/resources/provision/).

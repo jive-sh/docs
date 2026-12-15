@@ -82,6 +82,10 @@ own organization installs no workflow yet
 
 ## Seeing a workflow
 
+In the [CLI v2 preview](/cli/#inspect-an-organization), members of a managed organization with workflow
+queries can run `jive org acme workflow list`, then `jive org acme workflow release task list` to find a task
+in `release`. [Creating and moving tasks](/cli/#pending-organization-commands) are pending.
+
 **Built** (`@jive-sh/workflow-platform` 1.2.0,
 [dashboard README](https://unpkg.com/@jive-sh/workflow-platform@1.4.9/dashboard/README.md)). `mountWorkflowView` draws
 one workflow's diagram in a page, laid out top to bottom like an activity diagram, with:

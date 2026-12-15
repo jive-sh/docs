@@ -17,11 +17,15 @@ not only the server's functions.
 | Sessions: the only three ways to get one | [Sessions](/server/sessions/) |
 | The server's functions | [Server functions](/server/functions/) |
 | Workflows: the BPMN diagram a workflow is drawn as, what runs it, and how work is designed as a graph of them | [Workflows](/workflows/) |
-| The `jive` CLI | [CLI](/cli/) |
+| The `jive` CLI, including [older installations and CI](/cli/#older-installations-and-ci) and [SSH outside Git](/cli/#ssh-and-file-signing-outside-git) | [CLI](/cli/) |
 
 ## Status labels
 
-Every contract on these pages carries one of these labels:
+The [CLI v2 preview](/cli/) describes the new command layout. **Pending** means a command or behavior
+still needs support from the CLI, daemon, organization or provider. Check the installed version's help
+before changing scripts.
+
+Other pages use these labels.
 
 - **Built:** in code today, linked to the lines at a fixed commit.
 - **Decided:** Alex decided it, quoted with the date; not built yet.

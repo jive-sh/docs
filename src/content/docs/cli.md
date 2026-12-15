@@ -1,63 +1,107 @@
 ---
 title: CLI
-description: The jive command, what it has today and what is decided for it.
+description: Sign in to Jive, work across repositories and inspect an organization's connectors and workflows.
 ---
 
-`jive` (npm package `@jive-sh/jive`) signs a machine or a pipeline in to Jive, makes every repository in a workspace
-sign and push with your Jive account key, loads repositories into a workspace, provisions resources, and manages its
-daemon.
+Use `jive` to work on several packages in one checkout. Each package keeps its own Git repository and pipeline.
+Install `@jive-sh/jive` from npm with Bun and check which commands your version offers.
 
 ```sh
 bun add -g @jive-sh/jive
+jive --version
+jive --help
 ```
 
-Installing registers `jive-daemon` to start at login (a LaunchAgent on macOS, a `systemctl --user` unit on Linux, a
-scheduled task on Windows).
+**CLI v2 preview.** The grouped commands below require a matching CLI and `jive-daemon`. Check `jive pkg --help`
+before using `jive pkg load`. Organization Git access and the commands marked **Pending** need additional support.
+[Older installations and CI](#older-installations-and-ci) can keep their existing commands.
 
 ## Commands
 
-| Command | Does | Status |
-| --- | --- | --- |
-| `jive login` | Asks `jive-daemon` to sign this machine in ([Sessions](/server/sessions/)) and opens `https://jive.sh/login?request=…`, where you sign in with your jive.sh passkey. Programs signing in at the same time share one request; then it fetches your account's public key into `~/.jive/ssh/account.pub`, which git signing and pushes use | Built |
-| `jive login --cicd` | In a GitHub Actions job with `id-token: write`: trades the job's GitHub ID token for a session of its pipeline | Built |
-| `jive whoami` | Prints the handle of the account this machine is signed in as, as `jive-daemon` reports it; offline, the handle saved at the last check, marked not confirmed | Built |
-| `jive init` | Sets up the workspace, the nearest git repository from where it runs ([Workspace layout](#workspace-layout)); in a folder in no repository, it first makes that folder a new repository on `main`. In it: rewrites every `.gitmodules` already there, at every depth, to `https://github.com/<owner>/<repo>` (a repository with none gets none, and no other file changes), checks out every submodule, makes the root and every repository inside it sign through `jive-ssh-sign` and fetch and push over SSH through `jive-ssh`, and links the packages among them with each other ([Workspace links](#workspace-links)). It asks nothing, except a name and email for the workspace's commits when the root's git config has none. Safe to run again | Built |
-| `jive load <org> <repo>` | In a git repository, adds `github.com/<org>/<repo>` to the workspace as a submodule at `packages/<its package.json name>`, logging `Loading <org>/<repo> into <root>/packages/<package name>, in the workspace at <root>`. It clones the repo, or adopts a checkout of it already there and keeps its uncommitted work. It stages only the repo's own `.gitmodules` entry and gitlink, and commits nothing; the workspace's other `.gitmodules` URLs move to https, unstaged. Then it runs `bun install` in the repo, links it with the workspace's packages, and ends by running `jive init` in it. In a folder in no repository, it clones the repo into `./<repo>` (the echoed `git clone` shows where) and runs `jive init` there. Any other words than an org and one repo print `jive load --help`, and `No access to an org named <org>` when GitHub has no account by that name | Built |
-| `jive unload <org> <repo>` | Removes the workspace's links into the repository, running `bun install` in each package that had one so it gets its registry copy back, then removes the submodule from the workspace, the nearest git repository from where it runs | Built |
-| `jive on <org> <repo> -- <command>` | Runs a command in the folder of a repository loaded in the workspace, the nearest git repository from where it runs; its exit code is jive's | Built |
-| `jive provision <kind> <name>` | Makes sure a resource exists ([Provisioning](/resources/provision/)). In a deploy job, with the pipeline session from `jive login --cicd`; anywhere else as you, through `jive-daemon`, for the pipeline `--repository` and `--environment` name | Built; decided as `<provider kind> <resource type> <name>` |
-| `jive daemons` | Lists every Jive daemon registered on this machine, with its state, executable and log | Built |
-| `jive upgrade` | Upgrades jive with the package manager that installed it | Built |
-| `jive connect <provider kind>` | Connects an organization's account on an outside system ([Connecting an account](/resources/connect/)) | Decided, not built; name proposed |
-| `jive create <kind words…>` | Makes a new package at `packages/<its package name>` in the workspace from the template of `jive-abstract-<kind words joined by hyphens>`, asking for each input the template names or taking it as `--<input> <value>` ([Package names](/packages/names/)). An abstract whose entrypoint exports `abstractCreate` can make an input a choice, listed numbered with a `--<input>` flag checked against its options, and run a post-template hook on the new folder (writing LICENSE, say). For an abstract on npm, the inputs and options come from `jive-daemon`'s create cache, which checks each abstract's registry document every 5 minutes and reloads a new version from its tarball; a workspace build is read directly. Whatever the kind, it also asks for the GitHub repository the package goes in as its own input, `--repository <owner>/<name>`, never derived from the other inputs. Create that repository separately if needed, then add it with `jive load <owner> <name>`. For a managed organization, the CLI also uses it to [choose the infrastructure repository](#creating-a-managed-organization) | Built (0.11.0); choices, hook and create cache built (0.14.0); `--repository` built (0.28.0) |
+Run `jive` without arguments for root help, or use `--help` or `-h` at the level you need, for example
+`jive user --help`. Enable Tab completion with `jive --setup-completion` and remove it with
+`jive --remove-completion`. Run these flags and `--version` on their own.
 
-Before each git or bun command whose output you see, jive prints the command itself on stderr, in teal when stderr is
-a terminal and `NO_COLOR` is not set to a value, as a shell command you could paste and run from where you ran jive:
-`-C <folder>` (git) or `--cwd <folder>` (bun) when it runs elsewhere, and each `-c key=value` on a line of its own
-([shell-command.ts](https://github.com/jive-sh/jive/blob/c8a4ade3e1e9f2a8e9a6bc81fd4e6ff6292d16cb/src/modules/command-echo/shell-command.ts)):
+### Sign in and choose an organization
 
-```
-git \
-  -c core.sshCommand=/home/ada/.bun/bin/jive-ssh \
-  -c ssh.variant=ssh \
-  -c url.git@github.com:.insteadOf=https://github.com/ \
-  clone https://github.com/ozyman42/workspace /home/ada/src/workspace
+```sh
+jive user login
+jive user whoami
 ```
 
-Every command takes `--help`; `jive --version` prints the version, and `jive --setup-completion` turns on Tab
-completion in your shell.
+Approve the [sign-in request](/server/sessions/#signing-a-program-in-with-a-passkey) with your jive.sh passkey.
+Programs asking at the same time share one prompt. Keep `~/.jive/session.json` private. Each machine needs
+its own session. Here is the output for `ada`, a member of two organizations.
 
-Commands at jive 0.12.2
-([program.ts](https://github.com/jive-sh/jive/blob/c8a4ade3e1e9f2a8e9a6bc81fd4e6ff6292d16cb/src/program.ts#L37-L259)).
+```text
+ada
+
+Organizations
+  acme
+  studio
+```
+
+Use a name from this list after `jive org`. Tab offers your signed-in organizations. Each name appears once,
+in alphabetical order. `No organizations` means Jive confirmed an empty list. `Organizations unavailable` means
+Jive couldn't confirm memberships for this session. Offline, the saved handle is marked
+`(not confirmed: can't reach Jive's server)`.
+
+Both `jive user whoami` and `jive whoami` renew a confirmed personal session. Both exit with 0 for a session
+(including an unconfirmed offline session), 3 when signed out and 1 during sign-in or on a failed check.
+Scripts that need just the account line can keep using `jive whoami`.
+
+Run `jive user logout` to cancel a pending personal sign-in and sign out the CLI and browser extension on this
+machine. Use the CLI installed alongside the daemon on macOS or Linux. If the daemon cannot confirm logout,
+the command reports an error. Other machines, this machine's device credential and an existing CI session
+stay intact. [Organization key cleanup](#organization-ssh-keys) is part of the pending Git changes.
+
+In a GitHub Actions job with `id-token: write`, `jive user login --cicd` exchanges the job's OIDC identity
+for a pipeline session without a passkey. Keep [existing pipeline commands](#older-installations-and-ci)
+and permissions on pinned versions.
+
+### Work with packages
+
+Here `team` is the GitHub owner and `site` is the repository. Give them as separate words for `load`, `on` and
+`unload`. The Jive organization might be `acme`. This example checks the status of a loaded repository.
+
+```sh
+jive pkg on team site git -- status --short
+```
+
+| Command | What it does |
+| --- | --- |
+| `jive init` | Sets up the nearest Git repository as a workspace. Outside a repository, creates one on `main`. Checks out missing submodules, configures Git and restores [workspace links](#workspace-links). See [which identity it uses](#git-in-a-mixed-workspace). |
+| `jive pkg create [<kind…>]` | Writes a package from a template in the workspace. Omit the kind to choose from a list. |
+| `jive pkg load <owner> <repo>` | **Pending organization Git access.** Adds a repository and its nested dependencies using [one selection per repository](#git-in-a-mixed-workspace). |
+| `jive pkg on <owner> <repo> <command> [-- <args…>]` | Runs the command in a loaded checkout and returns its exit code. Put the command's flags after `--`. |
+| `jive pkg unload <owner> <repo>` | Removes links to the package, runs `bun install` in affected dependents to restore registry copies and removes the submodule checkout and its Git directory. Save local work first, including work in nested repositories. |
+
+### Create a package
+
+```sh
+jive pkg create library --repository team/widget
+```
+
+Run this inside the workspace. The [kind words](/packages/names/#how-the-cli-finds-packages-by-name) select
+the template, here `jive-abstract-library`. Give each input as `--<input> <value>` or `--<input>=<value>`,
+or answer the prompts. For a numbered choice, a flag takes the option's value. `--repository <owner>/<repo>`
+is a separate input. The package's name in `package.json` determines the directory under `packages/`.
+
+Jive prefers the abstract built at `packages/<abstract>/dist/base`. For npm packages, the daemon checks the
+registry every five minutes and caches template inputs and choices. An abstract can run a hook after writing
+the files, for example to add a license. Jive refuses to overwrite an existing directory.
+
+Scaffolding doesn't create the GitHub repository. Once it exists, add it with the [load command for your
+version](#workspace-layout).
 
 ### Creating a managed organization
 
 ```sh
-jive create organization --name acme-infra --organization acme-labs --hosting managed --repository acme/platform
+jive pkg create organization --name acme-infra --organization acme-labs --hosting managed --repository acme/platform
 ```
 
 The CLI writes the package to `packages/acme-infra`, creates the Jive organization `acme-labs`, and prints its
-Convex server address. In CLI 0.29.0, `--repository` also identifies the organization's infrastructure repository.
+Convex server address. Since CLI 0.29.0, `--repository` also identifies the organization's infrastructure repository.
 The repository must already exist to be selected. Jive looks for the full owner and repository name through the
 organization's git host connectors whose connections have repositories enabled. When one choice matches, Jive
 verifies it through that connection and the CLI prints the recorded repository. Its default branch must be `main`.
@@ -71,39 +115,288 @@ Keep the rendered package and continue there.
 
 ### Workspace layout
 
-A workspace is the nearest git repository from the folder a command runs in: the nearest folder, from there up, that
-holds `.git` (a repository's folder, or the file a submodule or worktree has). Any nesting level works: inside a
-submodule, the submodule is the workspace, and to work in an outer repository you `cd` there first. Nothing marks a
-workspace and there is no flag or question to pick one. `jive init`, `jive load`, `jive unload`, `jive on`, `jive create`
-and Tab completion all use this rule
-([workspace rule](https://github.com/jive-sh/jive/blob/d71b5ba964eeb28eacff528cd5e656499f482b39/src/modules/tool-state/impl.ts)).
+The nearest folder at or above the current directory that contains a `.git` directory or file is the workspace
+root. Inside a submodule, that submodule is the workspace. Change to the outer repository to work there.
+Package commands and Tab completion use the same rule.
 
-Each repository `jive load` adds is a submodule at `packages/<its package.json name>`: `@jive-sh/jive` at
-`packages/@jive-sh/jive`, `jive-abstract-library` at `packages/jive-abstract-library`. It's the only layout, and there is
-no option to put a repository elsewhere. A repository without a `package.json` naming its package can't be loaded. A
-checkout of the repository somewhere else under `packages/` is refused, with the `git mv` that moves it into place.
-`jive unload` and `jive on` find a loaded repository by its GitHub URL in the workspace's `.gitmodules`
-([README](https://github.com/jive-sh/jive/blob/d71b5ba964eeb28eacff528cd5e656499f482b39/README.md#workspace-layout),
-[layout](https://github.com/jive-sh/jive/blob/d71b5ba964eeb28eacff528cd5e656499f482b39/src/modules/tool-state/workspace-layout.ts)).
+For an existing account-key workspace, `jive load team site` adds `team/site`. With organization Git support,
+the equivalent command is `jive pkg load team site`. Outside any repository, load clones into `./site` and sets
+up that checkout. Inside a workspace, load works in three steps.
+
+1. Clone or adopt the matching checkout at `packages/<package name>`. For example, `@team/site` goes in
+   `packages/@team/site`. Jive keeps uncommitted work when it adopts a checkout. A missing package name or a
+   checkout elsewhere under `packages/` prevents the load. For a misplaced checkout, Jive prints the `git mv` command.
+2. Stage the new submodule's `.gitmodules` entry and Git link (the commit the workspace records for the submodule).
+   Other edits stay unstaged. Jive makes no commit.
+3. Finish setup. Jive configures Git, runs `bun install` and links workspace dependencies and dependents.
+   A repeat load reuses the checkout.
+
+`pkg on` and `pkg unload` find the repository by its GitHub URL in `.gitmodules`. Tab completes loaded owners
+and repository names.
+
+Jive prints visible Git and Bun commands to stderr before running them. It uses teal in a terminal unless
+`NO_COLOR` has a value. Look for `-C <folder>` (Git) or `--cwd <folder>` (Bun) to see where the command runs.
+Here is how Jive [formats the command](https://github.com/jive-sh/jive/blob/c8a4ade3e1e9f2a8e9a6bc81fd4e6ff6292d16cb/src/modules/command-echo/shell-command.ts)
+for a legacy clone.
+
+```
+git \
+  -c core.sshCommand=/home/ada/.bun/bin/jive-ssh \
+  -c ssh.variant=ssh \
+  -c url.git@github.com:.insteadOf=https://github.com/ \
+  clone https://github.com/team/workspace /home/ada/src/workspace
+```
 
 ### Workspace links
 
-A workspace's packages are separate repositories, each with its own `package.json`, lockfile and pipeline. Wherever one
-depends on another, `jive init` and `jive load` replace the dependent's `node_modules/<name>` with a symlink to the
-dependency's checkout, or to its build in `dist/base` for a package built by a Jive abstract. No `package.json` or
-lockfile is written, so each repository still installs alone from its own lockfile, locally and in CI. A `bun install`
-in a dependent puts the registry copies back; run `jive init` again afterwards.
+When you run `jive init` or load a package, Jive links installed dependencies under `node_modules/` to their local checkouts, or to
+`dist/base` for a package built by a Jive abstract. Linking leaves manifests and lockfiles alone, so CI still
+installs each repository's own pins. Check the link report for version mismatches, duplicate names or missing
+builds. After `bun install` restores registry copies, run `jive init` again from the workspace root.
+
+### Git in a mixed workspace
+
+**Pending organization Git access.** The account-key CLI still uses [the earlier setup](#older-installations-and-ci).
+With organization support, `jive init` considers the root and each workspace repository. `jive pkg load team site`
+checks the repository being added and its nested checkouts. Jive discovers dependencies before changing the
+checkout, including repositories that will appear only after cloning.
+
+Jive looks for the repository among the organizations you belong to. Each eligible Git host connection in
+an owning organization counts as one match. The GitHub owner alone cannot identify the Jive organization.
+This workspace spans two organizations.
+
+| Repository | Eligible connections | Result |
+| --- | --- | --- |
+| `team/site` | `acme` only, one connection | Jive selects it automatically. |
+| `team/demo` | None | Jive warns and skips Git setup and fetch for this repository. |
+| `team/api` | Two connections in `acme` | Choose one in the first row. |
+| `team/docs` | One in `acme` and one in `studio` | Choose one in the second row. |
+
+Jive shows all ambiguous rows in **one prompt**, with the connection and author details for each choice.
+If the second Acme connection and the Studio connection are each numbered 2, enter `2 2`. With no ambiguous
+rows there is no prompt. An invalid choice or a missing terminal stops an ambiguous checkout.
+
+The [Git host resource provider](/resources/providers/#git-host-connections) supplies the selected connection's
+author name and email, the repository and owner IDs, and the authorized SSH remote. Jive rechecks those values
+and sets `user.name` and `user.email` locally in each repository. Two connections can supply different authors
+while using the same organization's key. The choice leaves the organization's CI connection and deployment
+ownership unchanged.
+All Git settings go into the target repository with `git config --local`. Jive leaves the global Git
+configuration, SSH configuration and unrelated repositories alone.
+
+For each commit signature, fetch or push, the organization must confirm current membership, the selected
+connection, the repository and owner IDs, and permission for that operation. A refused or unverifiable choice
+stops the operation. Jive never retries with personal credentials or a different connection or organization.
+A confirmed empty result is the only reason to treat a repository as unmatched.
+
+### Organization SSH keys
+
+**Pending.** Each organization owns one SSH key for commit signing and Git transport across all its connections.
+A v2 personal account has no SSH key. The private key stays encrypted on the organization's server, which signs
+requests after checking access. When a Git host is connected, its connector checks registration for both
+authentication and signing and adds the public key wherever it's missing. If registration fails, the error
+identifies the connection. Other keys stay in place.
+On GitHub, each new entry is titled `Jive - <org>`, for example `Jive - acme`. The connector checks the
+public key itself, so an entry with a different title does not create a duplicate.
+
+Personal login saves one public key per authorized organization at `~/.jive/ssh/<org>.pub`. Both Acme connections
+above use `~/.jive/ssh/acme.pub`. The filename selects a key. Jive checks the stable organization ID, current
+account and key separately. A copy of the file grants no access.
+
+- Jive removes stale files on rename, revocation or loss of membership. Login refreshes the filename after a
+  rename and the key after rotation. A new account cannot reuse the previous account's selections or keys.
+- `jive user logout` invalidates personal signing access and removes the cached public keys, including a legacy
+  `~/.jive/ssh/account.pub`. It leaves the [machine credential](/server/sessions/#signing-a-program-in-with-a-passkey)
+  and any pipeline session in place.
+- During migration, `account.pub` is reserved for legacy use. An organization named `account` cannot use that
+  filename. If a name would leave the SSH directory, collide by case or point through a link, Jive must refuse
+  it. Don't rename, copy or symlink a key to work around a refusal.
+
+**Proposed Git configuration.** Git would pass the same absolute public-key path to `jive-ssh-sign` with
+`-f` through `user.signingKey` and to `jive-ssh` with `-i` through `core.sshCommand`. Local settings would record
+the selected organization, connection, repository identity and authorized remote. They cannot grant access.
+
+## Inspect an organization
+
+Use a name from `jive user whoami`. These reads require the installed CLI and daemon, a signed-in member
+and a managed organization with the corresponding queries deployed. Jive checks membership even if you type the name.
+A missing query or a refused read fails the command without printing a partial list.
+
+```sh
+jive org acme connector list
+jive org acme workflow list
+jive org acme workflow release get
+jive org acme workflow release counts
+jive org acme workflow release task list
+jive org acme workflow release task task-42 get
+jive org acme workflow release task task-42 notes
+```
+
+Replace `release` and `task-42` with a workflow name and task ID from the lists. Tab can complete both.
+To inspect a workflow named `list`, use `jive org acme workflow list get`.
+
+| Command ending | Output |
+| --- | --- |
+| `connector list` | One installed connector name per line, including installations with no connected accounts. An empty list prints nothing. |
+| `workflow list` | One installed workflow name per line. |
+| `<workflow> get` | JSON with the registered version, budgets and graph. |
+| `<workflow> counts` | JSON counts by line, step and end state. Avoid adding them together because a line and an end state can share a queue. |
+| `<workflow> task list` | Retained task IDs, one per line, including tasks at places no longer in the graph. Listing and ID completion need the organization's task ID query. |
+| `<task-id> get` | JSON with fields, file references, positions and retained step runs. |
+| `<task-id> notes` | A JSON array of retained step-run notes, oldest first. Separate requeue reasons and notes from pruned runs are omitted. |
+
+### Pending organization commands
+
+These examples show the v2 design. They require support from the organization and its providers.
+After you choose an organization, its index supplies completion names. Listing a connector or reading a task
+grants no permission to change it.
+
+```text
+jive org acme connector install github
+jive org acme connector uninstall github
+jive org acme resource git-host.site get
+jive org acme resource package-registry.widget provision
+jive org acme resource object-store.build-artifacts listObjects --input '{"prefix":"releases/"}'
+jive org acme workflow release task create --fields '{"version":"1.2.0"}' --event submitted
+jive org acme workflow release task task-42 move-to review
+```
+
+- `connector install <connector>` starts with every resource unchecked. Choose what the connector may manage.
+  `connector uninstall <connector>` removes an installation. Selecting resources does not grant access.
+- `resource <provider>.<resource-name> <operation> [--input <json>]` names a resource in the selected organization.
+  In `git-host.site`, `git-host` is the short provider name and `site` is the resource. `provision` ensures it exists.
+- `task create --fields <json> [--event <event>]` creates a task. `task <task-id> move-to <step>` selects any
+  workflow step as the next one for an existing task, without replaying an event.
+
+**Proposals** include binding a resource to a specific connection, checking distinct permissions for each action,
+using a workflow-defined destination when several queues lead to a step and refusing a move during an active run.
+
+## Older installations and CI
+
+Check `jive --version` and `jive --help` before changing a script. Keep the CLI and its daemon on matching
+versions. After upgrading, restart `jive-daemon`. A new command name alone doesn't enable organization Git.
+
+| Existing command | Migration guidance |
+| --- | --- |
+| `jive login`, `jive whoami` | Keep these on older installations. Use `jive user login` and `jive user whoami` for the grouped interface and membership list. |
+| `jive create`, `jive on`, `jive unload` | Existing spellings remain during migration. Use `jive pkg create`, `jive pkg on` and `jive pkg unload` where available. |
+| `jive init`, `jive load <owner> <repo>` | On account-key installations these configure legacy workspaces. Wait for organization Git support before migrating a checkout. Never run an old client to bypass an organization access error. |
+| `jive login --cicd` | Keep this spelling in pinned jobs. `jive user login --cicd` is the grouped form for exchanging the job's GitHub Actions OIDC identity for a pipeline session. |
+| `jive provision <kind> <name>` | Keep the deploy hook's arguments and JSON output handling. `jive org … resource …` is a separate interface. |
+| `jive npm-passkey --repository <owner>/<repo>` | Selects the registered repository's organization for npm passkey setup through the browser extension. The organization's passkey is separate from its SSH key. |
+
+**Legacy checkout behavior.** [CLI 0.29.0](https://github.com/jive-sh/jive/blob/6a7edbdd19e04e827f8da14dd75cd2764f5526f8/README.md#git-identity)
+uses the account public key at `~/.jive/ssh/account.pub`. `jive init` uses a complete Git name and email from
+Account → Profile, then the root's local configuration, then a terminal prompt if needed. It normalizes GitHub
+URLs in existing `.gitmodules` files to HTTPS, fetches over SSH and leaves checked-out submodules at their
+current commits. `jive load` copies the workspace identity. On a new load it stages only the new submodule
+entry and Git link. Other GitHub URLs in the workspace's `.gitmodules` may change to HTTPS without being
+staged. Older clients can overwrite organization settings, so keep them away from migrated workspaces.
+
+For example, in an existing legacy workspace, use `jive load team site` and then
+`jive on team site -- git status --short`. An incorrect argument count prints the load command's usage
+and exits with status 2. See `jive load --help` for the syntax installed on your machine.
+
+For example, a Convex deploy hook runs `jive login --cicd` and captures `jive provision convex-deployment acme`.
+An npm publishing hook that uses direct job identity runs `jive provision connector-package-registry @team/site`
+without a separate login. Keep each [hook's pinned version and sign-in flow](/packages/cicd/#cli-compatibility) until its replacement has passed CI.
+Never print provisioning output to a log. See [Provisioning](/resources/provision/) for flags and credential handling.
 
 ## Programs it installs
 
-| Program | Does | Status |
-| --- | --- | --- |
-| `jive-daemon` | The daemon, started at login. It serves the SSH agent protocol on `~/.jive/signing-agent.sock`, holding no key: it sends each signing request to `ssh:sign` on the server. On `~/.jive/jive-daemon.sock` it answers who is signed in, for `jive whoami`, `jive-ssh`, `jive-ssh-sign` and the Jive browser extension | Built |
-| `jive-ssh` | ssh with your Jive key and no other; git runs it as `core.sshCommand`. Before ssh runs, it asks `jive-daemon` whether the key can sign and stops with the reason when it can't (signed out, server unreachable, daemon not running) | Built |
-| `jive-ssh-sign` | What git runs as `gpg.ssh.program` to sign a commit: ssh-keygen through the agent, with the same check before `-Y sign` | Built |
-| `jive-native-host` | What Chrome starts for the Jive browser extension; it relays the extension's messages to `jive-daemon` ([Connecting an account](/resources/connect/)) | Built |
-| `jive-ssh-keygen` | The signing program jive 0.7.0 configured. Since 0.8.0 it only refuses, telling you to run `jive init` in the repository | Kept for repositories 0.7.0 configured |
+Installation registers `jive-daemon` to start at login through a macOS LaunchAgent, a Linux `systemctl --user`
+unit or a Windows scheduled task. `jive daemons` repairs registration records and lists each daemon's state,
+executable and log. `jive upgrade` installs the latest version with the package manager that installed the CLI.
 
-**Decided** (Alex, 2026-11-01): signing and pushing need no GitHub sign-in, no GitHub CLI and no git credential
-helper. Built that way: jive holds no GitHub token, and GitHub must know the account key's public half as an SSH and
-signing key.
+| Program | Purpose |
+| --- | --- |
+| `jive-daemon` | Manages the session on `~/.jive/jive-daemon.sock` and serves the SSH agent on `~/.jive/signing-agent.sock`. |
+| `jive-ssh` | Runs OpenSSH for Git transport and direct SSH. |
+| `jive-ssh-sign` | Runs `ssh-keygen` through the agent for signing. Passes other operations, including verification, through without a sign-in check. |
+| `jive-native-host` | Relays messages between the [browser extension](/resources/connect/) and the daemon. |
+
+Repositories configured by CLI 0.7.0 may still name `jive-ssh-keygen`. Run `jive init` with a compatible CLI
+to configure `jive-ssh-sign`.
+
+### SSH and file signing outside Git
+
+A shell, a remote command, a tunnel, an SSH client using the agent and a file signature need no repository.
+**Git access alone never authorizes these uses.** Keep existing server access and trusted signer entries
+in place until their replacements work. A Git host connection doesn't update a server's `authorized_keys`.
+
+On an [existing account-key installation](https://github.com/jive-sh/jive/blob/6a7edbdd19e04e827f8da14dd75cd2764f5526f8/README.md#using-your-jive-key-for-other-ssh),
+use the remote username for an already authorized host. These examples open a shell, run a command,
+forward local port 8080 to port 80 on the remote machine and print the SSH configuration, respectively.
+
+```sh
+jive-ssh user@host
+jive-ssh user@host hostname
+jive-ssh -N -L 127.0.0.1:8080:127.0.0.1:80 user@host
+jive-ssh -G user@host
+```
+
+`-G` requires no sign-in or running daemon and opens no SSH session. The legacy wrapper refuses `-i`.
+Overriding `IdentityAgent` or `IdentitiesOnly` has no effect there. `-o IdentityFile=…` adds another key.
+Avoid `-A` and `ForwardAgent=yes` unless you intend to let the remote host request signatures from your agent.
+
+An OpenSSH-compatible GUI can use the agent directly. This example shows the legacy host settings.
+
+```text
+Host myserver
+  HostName host
+  User user
+  IdentityAgent ~/.jive/signing-agent.sock
+  IdentityFile ~/.jive/ssh/account.pub
+  IdentitiesOnly yes
+```
+
+To sign `release.tar` outside a repository with an existing authorized account key, use a namespace such as
+`file`. The signature goes into `release.tar.sig`. To verify, use the same namespace and a principal listed
+in your trusted `allowed_signers` file, here `ada@example.com`.
+
+```sh
+jive-ssh-sign -Y sign -f ~/.jive/ssh/account.pub -n file release.tar
+ssh-keygen -Y verify -f allowed_signers -I ada@example.com -n file -s release.tar.sig < release.tar
+```
+
+#### Choose an organization for direct use
+
+**Pending in CLI v2.** Only use these examples with wrappers that support organization keys. Older wrappers
+ignore `JIVE_SSH_ORG` and may use the legacy account key for SSH. With v2 support, set `JIVE_SSH_ORG`
+in your shell to select a default for direct SSH and file signing.
+Use an organization name from `jive user whoami`. With Acme selected, the wrappers supply
+`-i ~/.jive/ssh/acme.pub` for SSH and `-f ~/.jive/ssh/acme.pub` for signing when you omit those options.
+
+```sh
+export JIVE_SSH_ORG=acme
+jive-ssh user@host
+jive-ssh user@host hostname
+jive-ssh -N -L 127.0.0.1:8080:127.0.0.1:80 user@host
+jive-ssh-sign -Y sign -n file release.tar
+```
+
+An explicit public-key path wins over the shell default. For example, these calls select Studio even with
+`JIVE_SSH_ORG=acme`.
+
+```sh
+jive-ssh -i ~/.jive/ssh/studio.pub user@host
+jive-ssh-sign -Y sign -f ~/.jive/ssh/studio.pub -n file release.tar
+```
+
+In the [mixed workspace](#git-in-a-mixed-workspace), Git passes Studio's key explicitly for `team/docs`.
+It uses `-i` for a fetch or push and `-f` for a commit. Changing the shell default cannot switch that repository
+to Acme. An invalid, unknown or unauthorized selection stops the request. Jive never tries another key.
+
+`jive-ssh -G user@host` still prints configuration without authentication. The default leaves non-signing
+`jive-ssh-sign` operations alone. In particular, `-Y verify -f allowed_signers` still reads the trusted signers.
+Use `unset JIVE_SSH_ORG` to clear the shell default.
+
+**Pending authorization rules.** Which users may connect to each server, sign files in a given namespace
+or use the agent from a GUI remains open. Those permissions must be checked separately for each use.
+Keep your working GUI settings until your client and organization support direct use.
+
+#### Troubleshooting
+
+If a GUI reports `agent refused operation`, check `jive whoami` and `jive daemons`. The wrappers print a reason
+when the daemon is unavailable, the session has ended or the server is unreachable. Check the remote username
+and existing host authorization before changing any key.

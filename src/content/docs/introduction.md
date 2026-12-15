@@ -91,25 +91,43 @@ its own. Kinds built today include `jive-abstract-library` (npm libraries and CL
 
 **Resources** are the same idea for what packages use. A **resource provider** is one kind of outside system, such as
 a package registry, offering several resource types, such as packages and orgs. An implementation is a package for one
-system, such as npm. An organization configures one implementation per provider kind, and callers name only the kind:
-from a deploy job, `jive provision connector-package-registry @scope/name` makes sure that package exists on whichever
-registry the organization uses. The decided form names the provider kind and the resource type,
-`jive provision package-registry package @scope/name`, and isn't built yet
-([Connectors](/resources/providers/)).
+system, such as npm. An organization connects accounts through [connectors](/resources/providers/) and chooses which
+resources each may manage. For example, a publishing job can run `jive provision connector-package-registry @scope/name`
+to make sure its npm package exists. Keep the [deploy hook's provisioning commands](/resources/provision/) when
+upgrading the CLI.
 
 ## No monorepo needed
 
-Jive began as a way to make independent repositories work like a monorepo. Each package keeps its own repository,
-version and pipeline, and Jive supplies what a monorepo would:
+Each package keeps its own Git repository, lockfile, version and pipeline. In a Jive workspace you can edit a
+library and run an app against that checkout without publishing the library first. [Workspace links](/cli/#workspace-links)
+connect the local packages. CI still installs the versions each repository pins.
 
-- **One checkout for local work:** `jive init` makes the git repository you are in a workspace and makes every
-  repository in it, its submodules included, sign and push the same way, and `jive load` adds repositories to it as submodules at
-  `packages/<package name>` ([Workspace layout](/cli/#workspace-layout)). The packages in it are linked to each other,
-  so each one runs its workspace dependencies from their checkouts while its own lockfile and CI stay as they are
-  ([Workspace links](/cli/#workspace-links)).
-- **One way to ship:** every repository runs the same pipeline through its abstract.
-- **Resources instead of shared code:** a package declares the resources it needs and the organization's providers
-  supply them, so nothing has to live in the same repository to work together.
+### Work across organizations
+
+In the [CLI v2 preview](/cli/), sign in once, check which Jive organizations you belong to and inspect a loaded
+repository from the workspace root.
+
+```sh
+jive user login
+jive user whoami
+jive org acme workflow list
+jive pkg on team site git -- status --short
+```
+
+Here `acme` is a Jive organization with a managed server that exposes its workflows. `team/site` is a GitHub
+repository in the [workspace](/cli/#workspace-layout). Its owner `team` doesn't tell Jive which organization
+or connection to use.
+
+**Pending organization Git access.** With this support, `jive init` sets up Git per repository and
+`jive pkg load team site` adds a repository. The [mixed workspace example](/cli/#git-in-a-mixed-workspace)
+shows how Jive groups ambiguous choices in one prompt and warns about repositories with no match. Each
+connection supplies the Git author and remote through the Git host resource provider. Each organization
+uses [one SSH key](/cli/#organization-ssh-keys) across its connections.
+
+If your CLI uses an account key, keep the [existing checkout and deployment commands](/cli/#older-installations-and-ci)
+until you can migrate. For [SSH and file signing outside Git](/cli/#choose-an-organization-for-direct-use),
+the pending v2 setting `JIVE_SSH_ORG=acme` selects a key only when you omit the path. Git's explicit repository
+key takes precedence. Direct access requires separate permission.
 
 ## What Jive borrows from Brazil and Version Sets
 

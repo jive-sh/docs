@@ -1,0 +1,116 @@
+{
+  "home": "/home/ada",
+  "organizations": {
+    "acme": { "id": "org1", "publicKeyFile": "/home/ada/.jive/ssh/acme.pub" },
+    "studio": { "id": "org2", "publicKeyFile": "/home/ada/.jive/ssh/studio.pub" }
+  },
+  "cases": [
+    {
+      "name": "Direct login supplies the missing -i outside a repository",
+      "env": { "JIVE_SSH_ORG": "acme" },
+      "argv": ["jive-ssh", "user@host"],
+      "expect": { "use": "Ssh", "organization": "acme", "user": "user", "host": "host", "port": 22 }
+    },
+    {
+      "name": "A remote command's -i is not an SSH identity option",
+      "env": { "JIVE_SSH_ORG": "acme" },
+      "argv": ["jive-ssh", "user@host", "ls", "-i", "release.tar"],
+      "expect": { "use": "Ssh", "organization": "acme", "command": ["ls", "-i", "release.tar"] }
+    },
+    {
+      "name": "A local tunnel keeps its forwarding arguments outside a repository",
+      "env": { "JIVE_SSH_ORG": "acme" },
+      "argv": ["jive-ssh", "-N", "-L", "127.0.0.1:8080:127.0.0.1:80", "user@host"],
+      "expect": { "use": "Ssh", "organization": "acme", "options": ["-N", "-L", "127.0.0.1:8080:127.0.0.1:80"] }
+    },
+    {
+      "name": "File signing supplies the missing -f outside a repository",
+      "env": { "JIVE_SSH_ORG": "acme" },
+      "argv": ["jive-ssh-sign", "-Y", "sign", "-n", "file", "release.tar"],
+      "expect": { "use": "SignFile", "organization": "acme", "namespace": "file", "file": "release.tar" }
+    },
+    {
+      "name": "Explicit direct SSH selection wins",
+      "env": { "JIVE_SSH_ORG": "acme" },
+      "argv": ["jive-ssh", "-i", "/home/ada/.jive/ssh/studio.pub", "user@host"],
+      "expect": { "use": "Ssh", "organization": "studio" }
+    },
+    {
+      "name": "Explicit file signing selection wins",
+      "env": { "JIVE_SSH_ORG": "acme" },
+      "argv": ["jive-ssh-sign", "-Y", "sign", "-f", "/home/ada/.jive/ssh/studio.pub", "-n", "file", "release.tar"],
+      "expect": { "use": "SignFile", "organization": "studio", "namespace": "file", "file": "release.tar" }
+    },
+    {
+      "name": "Git fetch uses the repository's -i despite a conflicting shell default",
+      "env": { "JIVE_SSH_ORG": "acme" },
+      "repository": { "name": "team/docs", "organization": "studio" },
+      "argv": ["jive-ssh", "-i", "/home/ada/.jive/ssh/studio.pub", "git@github.com", "git-upload-pack 'team/docs'"],
+      "expect": { "use": "GitTransport", "organization": "studio", "operation": "fetch" }
+    },
+    {
+      "name": "Git push uses the repository's -i despite a conflicting shell default",
+      "env": { "JIVE_SSH_ORG": "acme" },
+      "repository": { "name": "team/docs", "organization": "studio" },
+      "argv": ["jive-ssh", "-i", "/home/ada/.jive/ssh/studio.pub", "git@github.com", "git-receive-pack 'team/docs'"],
+      "expect": { "use": "GitTransport", "organization": "studio", "operation": "push" }
+    },
+    {
+      "name": "Commit signing uses the repository's -f despite a conflicting shell default",
+      "env": { "JIVE_SSH_ORG": "acme" },
+      "repository": { "name": "team/docs", "organization": "studio" },
+      "argv": ["jive-ssh-sign", "-Y", "sign", "-n", "git", "-f", "/home/ada/.jive/ssh/studio.pub", "commit"],
+      "expect": { "use": "GitSign", "organization": "studio", "file": "commit" }
+    },
+    {
+      "name": "Configuration display requires no session or signature",
+      "env": { "JIVE_SSH_ORG": "acme" },
+      "argv": ["jive-ssh", "-G", "user@host"],
+      "expect": { "use": "Probe", "authentication": false }
+    },
+    {
+      "name": "Verification keeps the allowed signers file and ignores the default",
+      "env": { "JIVE_SSH_ORG": "acme" },
+      "argv": ["jive-ssh-sign", "-Y", "verify", "-f", "allowed_signers", "-I", "ada@example.com", "-n", "file", "-s", "release.tar.sig"],
+      "expect": { "use": "PassThrough", "authentication": false }
+    },
+    {
+      "name": "An unsafe organization name cannot select a parent path",
+      "env": { "JIVE_SSH_ORG": "../acme" },
+      "argv": ["jive-ssh", "user@host"],
+      "expect": { "use": "Refused", "fallback": false }
+    },
+    {
+      "name": "A reserved name cannot select the legacy key",
+      "env": { "JIVE_SSH_ORG": "account" },
+      "argv": ["jive-ssh-sign", "-Y", "sign", "-n", "file", "release.tar"],
+      "expect": { "use": "Refused", "fallback": false }
+    },
+    {
+      "name": "An unknown default cannot select a personal identity",
+      "env": { "JIVE_SSH_ORG": "missing" },
+      "argv": ["jive-ssh", "user@host"],
+      "expect": { "use": "Refused", "fallback": false }
+    },
+    {
+      "name": "An unknown explicit path cannot fall back to the default",
+      "env": { "JIVE_SSH_ORG": "acme" },
+      "argv": ["jive-ssh-sign", "-Y", "sign", "-f", "/home/ada/.jive/ssh/missing.pub", "-n", "file", "release.tar"],
+      "expect": { "use": "Refused", "fallback": false }
+    },
+    {
+      "name": "Git access alone cannot authorize a direct SSH login",
+      "env": { "JIVE_SSH_ORG": "acme" },
+      "argv": ["jive-ssh", "-i", "/home/ada/.jive/ssh/studio.pub", "user@host"],
+      "denied": "Ssh",
+      "expect": { "use": "Refused", "fallback": false }
+    },
+    {
+      "name": "Git access alone cannot authorize a file signature",
+      "env": { "JIVE_SSH_ORG": "acme" },
+      "argv": ["jive-ssh-sign", "-Y", "sign", "-n", "file", "release.tar"],
+      "denied": "SignFile",
+      "expect": { "use": "Refused", "fallback": false }
+    }
+  ]
+}

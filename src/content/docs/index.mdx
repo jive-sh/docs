@@ -31,17 +31,18 @@ import { Card, CardGrid, Badge } from '@astrojs/starlight/components';
     Each deploy makes sure what it deploys to exists: the npm package, the repository, the DNS record. You never click
     through a dashboard first. <Badge text="Built for npm packages" variant="success" />
   </Card>
-  <Card title="No keys on your machine" icon="approve-check">
-    Sign in once with a passkey. Jive's server holds your SSH key and signs your commits and pushes, so no machine
-    keeps a private key. <Badge text="Built" variant="success" />
+  <Card title="No private Git key to manage" icon="approve-check">
+    Sign in with a passkey. The server signs Git requests while your machine keeps the public key.
+    <a href="/cli/#organization-ssh-keys">Organization keys</a> are part of the CLI v2 preview.
+    <Badge text="Organization keys pending" variant="note" />
   </Card>
   <Card title="No secrets in CI" icon="warning">
     A pipeline signs in with its own GitHub identity and acts through credentials Jive holds, so no long-lived tokens
     sit in your repository settings. <Badge text="Sign-in built; tokens still stored" variant="caution" />
   </Card>
   <Card title="Many repos, one workspace" icon="seti:git">
-    Keep every package in its own repository and still work in one checkout, signing and pushing the same way
-    everywhere. <Badge text="Built" variant="success" />
+    Work on a library and its dependents in one <a href="/cli/#workspace-layout">workspace</a>.
+    Each package keeps its repository, lockfile and pipeline. <Badge text="Built" variant="success" />
   </Card>
   <Card title="Agents that don't need your laptop" icon="rocket">
     Agentic workflows run on cloud compute with a session Jive gives them, so work keeps going while your laptop is
