@@ -24,10 +24,13 @@ package extends is its dependency on that abstraction, in its `package.json`.
 - In the [CLI v2 preview](/cli/#create-a-package), `jive pkg create <kind words…>` joins the kind words with
   hyphens after `jive-abstract-`. For example, `jive pkg create app expo --repository team/mobile` uses
   `jive-abstract-app-expo`. The template names the package independently of the repository. Older CLIs use
-  `jive create app expo` and support `--repository` from 0.28.0.
+  `jive create app expo` and support `--repository` from 0.28.0. In the preview, both
+  `jive pkg create library --help` and `jive create library --help` show usage without creating a package.
+- `jive org acme connector install` takes the short package name, such as `github` for `jive-connector-github`.
+  [Uninstall](/resources/connect/#manage-connectors-from-the-cli) takes the installed name from `connector list`.
 - Deploy hooks use [`jive provision <kind> <name>`](/resources/provision/) for a resource instance.
-  The [pending organization commands](/cli/#pending-organization-commands) use a short provider name and
-  a resource name, as in `git-host.site`.
+  For a [named resource](/resources/provision/#organization-resources), use `<provider>.<resource-name>`.
+  In `git-host.site`, `git-host` is the short provider name and `site` is the name the organization chose.
 
 ## An abstraction's CLI drops "abstract"
 

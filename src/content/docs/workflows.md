@@ -84,7 +84,12 @@ own organization installs no workflow yet
 
 In the [CLI v2 preview](/cli/#inspect-an-organization), members of a managed organization with workflow
 queries can run `jive org acme workflow list`, then `jive org acme workflow release task list` to find a task
-in `release`. [Creating and moving tasks](/cli/#pending-organization-commands) are pending.
+in `release`. The preview disables [task creation and manual moves](/cli/#create-and-move-tasks).
+Who may create or move tasks is still undecided.
+
+**Decided.** A manual move names the next step without replaying an event. If the step has several
+incoming queues, the workflow uses a dedicated manual-entry queue for that step. If the task is running,
+the CLI names the running step and refuses the move. The task stays in place and no move is scheduled.
 
 **Built** (`@jive-sh/workflow-platform` 1.2.0,
 [dashboard README](https://unpkg.com/@jive-sh/workflow-platform@1.4.9/dashboard/README.md)). `mountWorkflowView` draws

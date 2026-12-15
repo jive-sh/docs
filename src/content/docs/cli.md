@@ -1,6 +1,6 @@
 ---
 title: CLI
-description: Sign in to Jive, work across repositories and inspect an organization's connectors and workflows.
+description: Sign in to Jive, work across repositories, manage connectors, use named resources and inspect workflows.
 ---
 
 Use `jive` to work on several packages in one checkout. Each package keeps its own Git repository and pipeline.
@@ -12,8 +12,9 @@ jive --version
 jive --help
 ```
 
-**CLI v2 preview.** The grouped commands below require a matching CLI and `jive-daemon`. Check `jive pkg --help`
-before using `jive pkg load`. Organization Git access and the commands marked **Pending** need additional support.
+**CLI v2 preview.** These changes are unreleased. The default CLI in the preview includes
+[connector management and named resources](#manage-connectors-and-use-named-resources).
+It still uses the account key for Git. Organization Git access and task changes remain disabled.
 [Older installations and CI](#older-installations-and-ci) can keep their existing commands.
 
 ## Commands
@@ -78,11 +79,16 @@ jive pkg on team site git -- status --short
 
 ### Create a package
 
+Run `jive pkg create library --help` or `jive create library --help` to see usage without starting
+package creation. Neither command prompts for inputs, runs template code or writes files.
+
+To create the package, run this inside the workspace.
+
 ```sh
 jive pkg create library --repository team/widget
 ```
 
-Run this inside the workspace. The [kind words](/packages/names/#how-the-cli-finds-packages-by-name) select
+The [kind words](/packages/names/#how-the-cli-finds-packages-by-name) select
 the template, here `jive-abstract-library`. Give each input as `--<input> <value>` or `--<input>=<value>`,
 or answer the prompts. For a numbered choice, a flag takes the option's value. `--repository <owner>/<repo>`
 is a separate input. The package's name in `package.json` determines the directory under `packages/`.
@@ -263,31 +269,45 @@ To inspect a workflow named `list`, use `jive org acme workflow list get`.
 | `<task-id> get` | JSON with fields, file references, positions and retained step runs. |
 | `<task-id> notes` | A JSON array of retained step-run notes, oldest first. Separate requeue reasons and notes from pruned runs are omitted. |
 
-### Pending organization commands
+### Manage connectors and use named resources
 
-These examples show the v2 design. They require support from the organization and its providers.
-After you choose an organization, its index supplies completion names. Listing a connector or reading a task
-grants no permission to change it.
+Use the CLI installed alongside a matching `jive-daemon` and sign in as a person. Jive must confirm your
+current session, membership and role for the selected organization's managed deployment. The daemon checks
+that the deployment supports the exact action and operation before sending each request. Tab completion
+shows available choices. It grants no access.
+
+| Command after `jive org acme` | Requirements |
+| --- | --- |
+| `connector install <connector>` | A current owner chooses the [resource types to request](/resources/connect/#manage-connectors-from-the-cli) for an available connector. All start unchecked. |
+| `connector uninstall <mount>` | A current owner gives the installed name from `connector list`. The deployment must be able to [verify safe removal](/resources/connect/#manage-connectors-from-the-cli). The standard template cannot do this. |
+| `resource <provider>.<resource-name> <operation> [--input <json>]` | The organization must publish the [named resource](/resources/provision/#organization-resources). You need permission for the operation on its assigned connection. |
+
+For example, suppose `acme` publishes the repository `team/web` as `git-host.site`. With read access,
+you can inspect the repository without changing your Git setup.
+
+```sh
+jive org acme resource git-host.site get
+```
+
+For a repository, only `get` is available. Neither bundled provider, `git-host` or `static-site-host`,
+declares an idempotent `provision` operation. The CLI omits it from completion and rejects it if typed.
+Keep [deployment jobs](#older-installations-and-ci) on their existing commands.
+
+### Create and move tasks
+
+**Pending.** The preview disables task creation and manual moves. Who may perform each action is still
+undecided. These examples show the planned syntax.
 
 ```text
-jive org acme connector install github
-jive org acme connector uninstall github
-jive org acme resource git-host.site get
-jive org acme resource package-registry.widget provision
-jive org acme resource object-store.build-artifacts listObjects --input '{"prefix":"releases/"}'
 jive org acme workflow release task create --fields '{"version":"1.2.0"}' --event submitted
 jive org acme workflow release task task-42 move-to review
 ```
 
-- `connector install <connector>` starts with every resource unchecked. Choose what the connector may manage.
-  `connector uninstall <connector>` removes an installation. Selecting resources does not grant access.
-- `resource <provider>.<resource-name> <operation> [--input <json>]` names a resource in the selected organization.
-  In `git-host.site`, `git-host` is the short provider name and `site` is the resource. `provision` ensures it exists.
-- `task create --fields <json> [--event <event>]` creates a task. `task <task-id> move-to <step>` selects any
-  workflow step as the next one for an existing task, without replaying an event.
-
-**Proposals** include binding a resource to a specific connection, checking distinct permissions for each action,
-using a workflow-defined destination when several queues lead to a step and refusing a move during an active run.
+`task create` takes a JSON object in `--fields`. The event is optional. In the second example,
+`move-to review` makes `review` the next step for `task-42` without replaying an event. Name only the step.
+If several queues lead to it, Jive uses that step's dedicated manual-entry queue.
+If the task is running, Jive names the running step and refuses the move. The task stays in place.
+Jive schedules no move for later.
 
 ## Older installations and CI
 

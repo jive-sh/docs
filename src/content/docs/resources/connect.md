@@ -101,19 +101,34 @@ The organization template also supports [installing dependencies](https://github
 and [listing connectors](https://github.com/jive-sh/jive-abstract-organization/blob/c7801bd7fb107188b0bb54179224defb56716a52/src/template/src/convex/connectors.ts#L6-L13)
 on the organization's own server. The commands you can use depend on which features your organization has deployed.
 
+## Manage connectors from the CLI
+
+In the [CLI v2 preview](/cli/#manage-connectors-and-use-named-resources), members can run
+`jive org acme connector list` to see the names of installed connectors. The list comes from
+`connectors:groups` and includes connectors with no connected accounts.
+
+Only a current organization owner can request a change. The managed deployment must support the requested
+operation on both `dependencies:connectorIndex` and `dependencies:changeConnector`. The organization must
+already have one Git host connection selected to write to its source repository. The Git host must verify
+the existing `read` and `write-source` permissions, the repository and owner IDs and the current commit on `main`.
+
+- **Install.** Press Tab after `jive org acme connector install` to see available names. If the list includes
+  `github`, use `jive org acme connector install github` for `jive-connector-github`. The standard template
+  already includes GitHub. In a terminal, each offered resource type starts unchecked. Enter one or more
+  numbers separated by spaces. A blank answer cancels installation. Repeated or invalid numbers also cancel it.
+- **Uninstall.** Use `jive org acme connector uninstall <mount>` with the exact name from `connector list`.
+  The standard template leaves removal disabled. A deployment must verify that the connector has no connections,
+  bindings, grants, stored data or dependents and keep it unused through deployment. Jive also refuses to remove
+  the connector that writes to the repository or to remove a connector from a repository with a tracked lockfile.
+
+Success means the organization accepted the change to its repository. Its pipeline still has to deploy the
+change. If the result is uncertain, check the repository and deployment before trying again.
+
+Installation records the requested types. It grants no permissions and connects no account. Connecting an
+account still requires consent on the outside system. See [Git host connections](/resources/providers/#git-host-connections)
+for the organization's SSH key and the connection's Git author.
+
 ## Connecting from the CLI, through the extension
-
-In the [CLI v2 preview](/cli/#inspect-an-organization), `jive org acme connector list` shows the names of
-connectors installed in the managed organization `acme`. A connector can appear here before anyone connects
-an account. One installation can serve several accounts or providers.
-
-**Pending.** The [connector commands](/cli/#pending-organization-commands) include `jive org acme connector install github`
-and `jive org acme connector uninstall github`. Installation starts with no resources selected. Choosing which
-resources the connector may manage grants no access by itself. Connecting an account still requires the
-outside system's consent. See [Git host connections](/resources/providers/#git-host-connections) for the
-organization's SSH key and the connection's Git author.
-
-### What exists today
 
 Chrome starts `jive-native-host` to relay the extension's messages to `jive-daemon` on
 `~/.jive/jive-daemon.sock`. The daemon uses the machine's [personal session](/server/sessions/). The

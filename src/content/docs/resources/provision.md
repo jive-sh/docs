@@ -3,8 +3,9 @@ title: Provisioning
 description: Making sure a resource exists, from a deploy job or a person's terminal.
 ---
 
-`provision` makes sure one resource exists. It is idempotent: a deploy calls it every run, and a resource that
-already exists comes back `ready`.
+`jive provision <kind> <name>` makes sure one resource exists. A deploy can repeat the request on every run.
+If the resource already exists, the server returns `ready`. The [named resource commands](#organization-resources)
+in the CLI v2 preview are separate from this deployment command.
 
 ## The CLI
 
@@ -52,10 +53,41 @@ as `CONVEX_DEPLOY_KEY`.
 
 ## Organization resources
 
-**Pending in CLI v2.** The [organization commands](/cli/#pending-organization-commands) select a named
-resource with `<provider>.<resource-name>`. For example, `jive org acme resource package-registry.widget provision`
-would ensure that Acme's `widget` resource exists. An operation can take `--input '<json>'`. Never put credentials
-in command arguments. Which connection serves a resource with multiple eligible accounts is still open.
+In the [CLI v2 preview](/cli/#manage-connectors-and-use-named-resources), a signed-in member can use a resource
+that the organization publishes by name. The standard template publishes none. Each name must identify one
+resource instance on one connection. The organization can publish a workflow's binding explicitly.
+You do not inherit the workflow's or a CI job's permissions.
+
+For example, suppose `acme` publishes `git-host.site` for the GitHub repository `team/web`. The organization
+must declare the repository and its owner by their permanent IDs. The assigned connection must have
+repositories enabled. Your account must already have `read` permission for that repository on that connection.
+
+```sh
+jive org acme resource git-host.site get
+```
+
+The CLI rechecks the binding and both IDs before printing the result. Here `organization` is the GitHub
+owner. The Jive organization is `acme`.
+
+```json
+{"id":"team/web","organization":"Team","name":"Web","immutableId":"42","ownerImmutableId":"17"}
+```
+
+The managed deployment must support `Index` on `namedResources:index` and the matching operation on
+`namedResources:call`. The CLI and the organization must both recognize the provider and resource type.
+
+| Operation on `namedResources:call` | What you can request |
+| --- | --- |
+| `GetRepository` | Only `get` for a Git repository. It takes no arguments. |
+| `Operation` | For a Git host organization or a static site, `get`, `create`, `update` or `remove` where the connector permits it. The CLI excludes `list`, site publishing and publication status. |
+| `Provision` | The provider must declare `provision` with `idempotent: true` so repeating the request is safe. Neither `git-host` nor `static-site-host` does. |
+
+Pass operation arguments as one JSON object with `--input`. The default is `{}`. Use the provider's
+`spec` for `create` and `changes` for `update`. The request must keep the bound resource ID.
+Never include credentials or override the caller, connection or resource ID.
+
+The preview cannot provision named resources. It never substitutes `create` or the deployment command.
+Keep [npm publishing jobs](#who-may-ask) on their existing provisioning path.
 
 ## The server call
 
