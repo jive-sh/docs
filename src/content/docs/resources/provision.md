@@ -4,8 +4,9 @@ description: Making sure a resource exists, from a deploy job or a person's term
 ---
 
 `jive provision <kind> <name>` makes sure one resource exists. A deploy can repeat the request on every run.
-If the resource already exists, the server returns `ready`. The [named resource commands](#organization-resources)
-in the CLI v2 preview are separate from this deployment command.
+An existing resource must still meet the deployment requirements. For example, npm provisioning checks
+the repository's trusted publisher even when the package exists. The CLI v2 preview has separate
+[named resource commands](#organization-resources).
 
 ## The CLI
 
@@ -60,7 +61,8 @@ That gives you no new permissions. You cannot use the workflow's or a CI job's p
 
 The connection must be current and have the resource type enabled. On each call, the connector checks
 whether it can reach the instance and whether you may perform the operation. The CLI never switches
-accounts after a refusal. How to choose among several eligible accounts is still under review.
+accounts after a refusal. The [account an owner selects for CI](/resources/connect/#manage-connectors-from-the-cli)
+does not change your resource binding or permissions.
 
 For example, suppose `acme` publishes `git-host.site` for the GitHub repository `team/web`. The organization
 must declare the host and the permanent IDs of the repository and its owner. Your account must already
@@ -84,15 +86,30 @@ operation on `namedResources:call`. The CLI and the organization must both recog
 | --- | --- |
 | `GetRepository` | Only `get` for a Git repository. It takes no arguments. |
 | `Operation` | For a Git host organization, `get` requires `read`. For a static site, `get` requires `publish`. Both types require `administer` for `create`, `update` and `remove`. The connector must implement the operation. |
-| `Provision` | The provider must declare `provision` with `idempotent: true` so repeating the request is safe. Neither `git-host` nor `static-site-host` does. |
+| `Provision` | The provider must declare `provision` with `idempotent: true` for the bound instance. The unreleased static site provider declares this operation for `site`. |
 
 Pass operation arguments as one JSON object with `--input`. The default is `{}`. Use `spec` for `create`
 and `changes` for `update`. The request must keep the bound resource ID. Never include credentials
 or override the caller, connection or resource ID.
-
-The preview excludes `list`, site publishing and publication status. It omits `provision` from Tab
-completion and rejects it if you type it. It never substitutes `create` or the deployment command.
 Keep [npm publishing jobs](#who-may-ask) on their existing provisioning path.
+
+### GitHub Pages
+
+The [CLI v2 preview command](/cli/#provision-a-github-pages-site) uses `site.provision` to make sure a site
+exists. It leaves an existing site's publishing source and custom domain unchanged. The CLI excludes `list`,
+`publish` and `publication` for sites.
+
+New sites use GitHub Actions as their publishing source. If your deployment uses Jive's branch-based
+publisher, it requires the root of the `gh-pages` branch as the source. Provisioning alone leaves
+that publisher unavailable on a new site.
+
+The organization must bind the resource name to one site ID (`<owner>/<repo>`) and one `jive-connector-github`
+connection with sites enabled. Your account must already have `administer` permission for that site on that connection.
+The GitHub connector rejects site provisioning with a grant tied to an immutable repository ID.
+
+The frozen dependencies `jive-abstract-resource-provider-static-site-host@0.1.0` and
+`jive-connector-github@0.4.1` lack `site.provision`. With those versions, Tab omits `provision` and the
+CLI rejects it if you type it. Jive never substitutes `create` or `jive provision <kind> <name>`.
 
 ## The server call
 

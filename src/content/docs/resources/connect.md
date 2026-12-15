@@ -111,10 +111,18 @@ Only a current organization owner can request a change. The managed deployment m
 for `Install` or `Uninstall` on both `dependencies:connectorIndex` and `dependencies:changeConnector`.
 Support for one operation does not imply support for the other.
 
-The organization must already have exactly one Git host connection selected to write to its source repository.
-The connector must support `sourceWriteAccessVersion: 1`. It verifies the repository and owner IDs and the
-current commit on `main`. The organization's server must already have `read` and `write-source` permissions
-on that repository through the selected connection.
+Before you run `jive org acme connector install <connector>`, select exactly one Git host account for the
+organization's source repository. In the app, open **Connectors**, then the Git host connector.
+Select the account. Choose the repository under **Use this account for** and confirm with **Use this account**.
+This choice is shared across the repository. It applies to CI jobs that use this setting. It grants no permissions.
+In the preview template, neither signing in nor installing a connector selects or replaces the account,
+even if only one is connected.
+
+The selected connection must have repositories enabled. The account must be able to push to the source repository.
+The organization's server must already have separate `read` and `write-source` grants for
+`organization-server:dependencies` through that connection. Both grants must specify the repository's permanent ID.
+The connector must support `sourceWriteAccessVersion: 1`.
+It verifies the account, the repository and owner IDs, and the current commit on the default branch, `main`.
 
 - **Install.** Press Tab after `jive org acme connector install` to see names of available connectors.
   The organization verifies each release against npm. If the list includes `github`, use

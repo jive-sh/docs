@@ -26,8 +26,8 @@ building, auditing and publishing implementations.
 | Provider | Resource types | Implementation |
 | --- | --- | --- |
 | git-host | organization, repository | jive-connector-github |
-| package-registry | organization, package | jive-connector-package-registry-npm |
-| static-site-host | site | jive-connector-static-site-host-github-pages |
+| package-registry | organization, package | jive-connector-npm |
+| static-site-host | site | jive-connector-github |
 | domain-host | zone, record | No implementation in this change |
 | backend-host | Convex server | jive-connector-backend-host-convex |
 | task-board | board, task | jive-connector-task-board-jira |

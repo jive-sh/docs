@@ -286,7 +286,7 @@ Neither Tab completion nor a successful support check grants access.
 
 | Command after `jive org acme` | Requirements |
 | --- | --- |
-| `connector install <connector>` | A current owner chooses the [resource types to request](/resources/connect/#manage-connectors-from-the-cli) for an available connector. All start unchecked. Installation grants no permissions. |
+| `connector install <connector>` | An owner must first [choose the account for the source repository](/resources/connect/#manage-connectors-from-the-cli). The organization's server must already have `read` and `write-source` access through that account. All resource types start unchecked. Installation grants no permissions. |
 | `connector uninstall <mount>` | A current owner gives the installed name from `connector list`. The deployment must be able to [verify safe removal](/resources/connect/#manage-connectors-from-the-cli). The standard template cannot do this. |
 | `resource <provider>.<resource-name> <operation> [--input <json>]` | The organization must publish the [named resource](/resources/provision/#organization-resources). You need permission for the operation on its assigned connection. |
 
@@ -297,9 +297,30 @@ you can inspect the repository without changing your Git setup.
 jive org acme resource git-host.site get
 ```
 
-For a repository, only `get` is available. None of the bundled providers (`git-host`, `static-site-host`
-and `object-store`) declares an idempotent `provision` operation. Tab omits it and the CLI rejects it if you type it.
-Keep [deployment jobs](#older-installations-and-ci) on their existing commands.
+For a Git repository, only `get` is available. Keep [deployment jobs](#older-installations-and-ci) on their existing commands.
+
+### Provision a GitHub Pages site
+
+**Unreleased CLI v2 preview.** The CLI and the organization's server must both use the preview static site
+provider. The server also requires the preview GitHub connector. The [frozen dependencies](/resources/provision/#github-pages)
+do not support this command.
+
+```sh
+jive org acme resource static-site-host.docs provision
+```
+
+In this example, `acme` assigns the name `static-site-host.docs` to the site for `team/handbook`.
+You must already have `administer` permission for that site through its assigned connection.
+If the repository has no site, Jive enables GitHub Pages with GitHub Actions as the publishing source.
+If the site exists, Jive leaves it unchanged. Each successful call prints the same result.
+
+```json
+{"status":"ready","resource":{"id":"team/handbook"}}
+```
+
+`ready` means the site exists. The command publishes no files and does not check publication status.
+
+The operation takes no arguments. Omit `--input` or pass `--input '{}'`. Jive rejects any fields, including `domain`.
 
 ### List objects in a bound bucket
 
@@ -484,8 +505,15 @@ to Acme. An invalid, unknown or unauthorized selection stops the request. Jive n
 Use `unset JIVE_SSH_ORG` to clear the shell default.
 
 **Organization owners only.** In v2, only a current owner may use the organization's key for direct SSH
-or to sign a file outside Git. The remote server must also accept the key for the requested login.
-Repository access alone grants neither permission. Direct GUI access to organization keys is still pending.
+or to sign a file outside Git. Repository access alone grants neither permission.
+
+For direct SSH, `~/.ssh/known_hosts` must already contain exactly one distinct Ed25519 host key for the
+destination host and port. Jive looks up `host` for port 22 and `[host]:port` for other ports.
+The server must present that host key. It must also accept the organization's key for the requested login.
+Jive refuses the username `git` on any host. It also refuses direct SSH to `github.com` and
+`ssh.github.com` for any username.
+
+Direct GUI access to organization keys is still pending.
 Keep your working GUI settings until your client and organization support direct use.
 
 #### Troubleshooting
