@@ -291,9 +291,44 @@ you can inspect the repository without changing your Git setup.
 jive org acme resource git-host.site get
 ```
 
-For a repository, only `get` is available. The bundled providers `git-host` and `static-site-host` do not
-declare an idempotent `provision` operation. Tab omits it and the CLI rejects it if you type it.
+For a repository, only `get` is available. None of the bundled providers (`git-host`, `static-site-host`
+and `object-store`) declares an idempotent `provision` operation. Tab omits it and the CLI rejects it if you type it.
 Keep [deployment jobs](#older-installations-and-ci) on their existing commands.
+
+### List objects in a bound bucket
+
+**Unreleased CLI v2 proposal.** The published `jive-abstract-resource-provider-object-store@0.2.0`
+defines the arguments and result for `listObjects`. The proposed command lists keys that start with
+the supplied prefix in one bucket. Sign in as a member of the managed organization using a matching
+CLI and `jive-daemon`. The deployment must report version 1 support for `Index` on `namedResources:index`
+and `Operation` on `namedResources:call`.
+
+For this example, `acme` must explicitly register `object-store.build-artifacts` in the organization
+template's `src/convex/resources.ts`. The binding selects one bucket and one mounted connection.
+That exact account must have buckets enabled. You must already have explicit `read` permission on
+the bucket through that connection. Neither installing a connector nor binding a workflow resource
+registers a CLI name. Registration grants no access. Jive never tries another account.
+
+```sh
+jive org acme resource object-store.build-artifacts listObjects --input '{"prefix":"releases/"}'
+```
+
+This example page shows one matching key, its size in bytes and a cursor for the next page.
+
+```json
+{"status":"listed","objects":[{"key":"releases/site.tar","size":4096}],"cursor":"n8Jv2Q=="}
+```
+
+If `cursor` is `null`, stop. Otherwise, repeat the command with the identical prefix and the opaque
+cursor from that page. This example uses the cursor above.
+
+```sh
+jive org acme resource object-store.build-artifacts listObjects --input '{"prefix":"releases/","cursor":"n8Jv2Q=="}'
+```
+
+In scripts, use a JSON encoder to preserve the cursor exactly and quote the entire `--input` argument.
+The binding supplies the bucket ID and connection. The proposed object-store command excludes bucket
+enumeration, `getObject`, signed downloads, mutations and provisioning.
 
 ### Create and move tasks
 
