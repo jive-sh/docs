@@ -161,8 +161,9 @@ With organization support, `jive init` considers the root and each workspace rep
 checks the repository being added and its nested checkouts. Jive discovers dependencies before changing the
 checkout, including repositories that will appear only after cloning.
 
-Jive looks for the repository among the organizations you belong to. Each eligible Git host connection in
-an owning organization counts as one match. The GitHub owner alone cannot identify the Jive organization.
+Each Jive organization declares the repositories it owns. Jive checks the declarations of the organizations
+you belong to. Two organizations can declare the same repository. Each eligible Git host connection in
+those organizations counts as one match. A repository's deployment assignment stays separate.
 This workspace spans two organizations.
 
 | Repository | Eligible connections | Result |
@@ -391,8 +392,9 @@ to Acme. An invalid, unknown or unauthorized selection stops the request. Jive n
 `jive-ssh-sign` operations alone. In particular, `-Y verify -f allowed_signers` still reads the trusted signers.
 Use `unset JIVE_SSH_ORG` to clear the shell default.
 
-**Pending authorization rules.** Which users may connect to each server, sign files in a given namespace
-or use the agent from a GUI remains open. Those permissions must be checked separately for each use.
+**Organization owners only.** In v2, only a current owner may use the organization's key for direct SSH
+or to sign a file outside Git. The remote server must also accept the key for the requested login.
+Repository access alone grants neither permission. Direct GUI access to organization keys is still pending.
 Keep your working GUI settings until your client and organization support direct use.
 
 #### Troubleshooting
