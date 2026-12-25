@@ -95,7 +95,7 @@ there should be no connector related data in the main jive convex server.” Thi
   participant DO as DigitalOcean
   You-&gt;&gt;App: + Add connector, Kind Compute
   App-&gt;&gt;Jive: package index (connector kinds and connectors)
-  Jive--&gt;&gt;App: jive-abstract-connector-compute, jive-connector-compute-digitalocean
+  Jive--&gt;&gt;App: jive-abstract-resource-provider-compute, jive-connector-digitalocean
   App-&gt;&gt;Jive: connector details for DigitalOcean
   Jive--&gt;&gt;App: identity: name DigitalOcean, input region (choice), steps oauth-pkce → done
   App--&gt;&gt;You: form with Region picker and Connect
@@ -118,13 +118,13 @@ there should be no connector related data in the main jive convex server.” Thi
   App--&gt;&gt;You: Compute → DigitalOcean ✓</pre>
 <ol>
 <li><strong>Pick a kind and a connector.</strong> The app reads Jive’s package index. A connector kind is a provider abstract,
-such as <code dir="auto">jive-abstract-connector-compute</code>, and a connector implements one, such as
-<code dir="auto">jive-connector-compute-digitalocean</code>.</li>
+such as <code dir="auto">jive-abstract-resource-provider-compute</code>, and a connector implements one, such as
+<code dir="auto">jive-connector-digitalocean</code>.</li>
 <li><strong>Show the connector’s form.</strong> The app asks Jive’s main server for the connector’s details: its identity, read
 from the connector’s npm package. An identity
 (<a href="https://github.com/jive-sh/jive-abstract-connector/blob/b2382cf1347af347218f77b93e5bdedaed8a6d6c/src/internal/public/declaration.ts#L16-L26"><code dir="auto">ConnectorIdentity</code></a>)
 names the system, the inputs a person fills in and the sign-in steps. DigitalOcean’s
-(<a href="https://github.com/jive-sh/jive-connector-compute-digitalocean/blob/bbb7caa47d12d4e508a238f8215417b247f00e18/src/identity.ts#L11-L14">identity.ts</a>)
+(<a href="https://github.com/jive-sh/jive-connector-digitalocean/blob/05a1109f8b634ea1017ff7e7e0afa147b7732b8d/src/identity.ts#L9-L16">identity.ts</a>)
 has one input, <code dir="auto">region</code>, a choice of regions, and the steps <code dir="auto">oauth-pkce</code> then <code dir="auto">done</code>. So the app draws a Region
 picker and a Connect button. No connector code runs in the app.</li>
 <li><strong>Get a token for the organization.</strong> Jive’s main server gives the app a short-lived token naming the account,
@@ -138,7 +138,7 @@ created its repository.</li>
 <li><strong>Start the sign-in.</strong> The app sends the inputs (region <code dir="auto">nyc2</code>) to the organization’s server. The server makes a
 one-time secret (the PKCE verifier) and a state value, keeps both, and answers with DigitalOcean’s approve link.
 The link is built from the connector’s OAuth values
-(<a href="https://github.com/jive-sh/jive-connector-compute-digitalocean/blob/bbb7caa47d12d4e508a238f8215417b247f00e18/src/oauth.ts#L10-L20">oauth.ts</a>):
+(<a href="https://github.com/jive-sh/jive-connector-digitalocean/blob/05a1109f8b634ea1017ff7e7e0afa147b7732b8d/src/oauth.ts#L11-L16">oauth.ts</a>):
 DigitalOcean’s authorization page, the connector’s public client ID and the scopes the connection needs.</li>
 <li><strong>Approve.</strong> The person approves on DigitalOcean’s page in their browser. DigitalOcean redirects to the
 organization’s server at

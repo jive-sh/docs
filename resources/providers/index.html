@@ -93,12 +93,12 @@ connectors are <code dir="auto">jive-connector-*</code>. Each package declares w
 </tr>
 <tr>
 <td>Provider abstract</td>
-<td>jive-abstract-connector-git-host</td>
+<td>jive-abstract-resource-provider-git-host</td>
 <td>Resource types and each type’s CRUD contract</td>
 </tr>
 <tr>
 <td>Implementation</td>
-<td>jive-connector-git-host-github</td>
+<td>jive-connector-github</td>
 <td>Browser connect code and the component that calls GitHub</td>
 </tr>
 </tbody>
@@ -118,32 +118,37 @@ auditing and publishing implementations.</p>
 <tr>
 <td>git-host</td>
 <td>organization, repository</td>
-<td>jive-connector-git-host-github</td>
+<td>jive-connector-github</td>
 </tr>
 <tr>
 <td>package-registry</td>
 <td>organization, package</td>
-<td>jive-connector-package-registry-npm</td>
+<td>jive-connector-npm</td>
 </tr>
 <tr>
 <td>static-site-host</td>
 <td>site</td>
-<td>jive-connector-static-site-host-github-pages</td>
+<td>jive-connector-github</td>
 </tr>
 <tr>
 <td>domain-host</td>
 <td>zone, record</td>
-<td>No implementation in this change</td>
+<td>jive-connector-cloudflare</td>
 </tr>
 <tr>
 <td>backend-host</td>
 <td>Convex server</td>
-<td>jive-connector-backend-host-convex</td>
+<td>jive-connector-convex</td>
 </tr>
 <tr>
 <td>task-board</td>
 <td>board, task</td>
-<td>jive-connector-task-board-jira</td>
+<td>jive-connector-jira</td>
+</tr>
+<tr>
+<td>compute</td>
+<td>worker, filesystem</td>
+<td>jive-connector-digitalocean</td>
 </tr>
 </tbody>
 </table>
