@@ -12,7 +12,7 @@ A package's name is part of the API: it says what the package is, and the CLI fi
 | Prefix | What it is | Example |
 | --- | --- | --- |
 | `jive-abstract-*` | An **abstraction**: defines one kind of package, as an abstract class does. Other packages extend it. | `jive-abstract-library` |
-| `jive-connector-*` | A **connector**: connects an organization to one outside system | `jive-connector-domain-host-cloudflare` |
+| `jive-connector-*` | A **connector**: connects an organization to one outside system | `jive-connector-cloudflare` |
 | `jive-agentic-workflow-*` | A **workflow** | `jive-agentic-workflow-skill-refinement` |
 
 Everything after the prefix is the package's own name. Jive reads nothing more from it: `jive-abstract-app-expo` and

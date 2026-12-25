@@ -66,7 +66,7 @@ Two kinds are built:
 
 | Kind | Instance | Outputs | Implementation |
 | --- | --- | --- | --- |
-| `connector-package-registry` | `{ "packageName": "@scope/name" }` | none | `jive-connector-package-registry-npm`: the package on npm, with a trusted publisher for the pipeline's workflow and environment |
+| `connector-package-registry` | `{ "packageName": "@scope/name" }` | none | `jive-connector-npm`: the package on npm, with a trusted publisher for the pipeline's workflow and environment |
 | `convex-deployment` | `{ "name": "<organization>" }` | `hosting`, `url`, and `deployKey` (managed) or, to a deploy job only, `adminKey` (self-hosted) | Built into `@jive-sh/server`: the organization's own Convex server, bound to one repository; the deploy key can push code and run functions, expires after an hour and is stored nowhere |
 
 An organization's Convex app deploys with `convex-deployment`: its deploy hook runs
