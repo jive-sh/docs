@@ -15,8 +15,8 @@ connectors are `jive-connector-*`. Each package declares what it extends as a de
 | Layer | Package | Defines |
 | --- | --- | --- |
 | Shared abstract | jive-abstract-connector | Connections, grants, credential handling and the Convex component shape |
-| Provider abstract | jive-abstract-connector-git-host | Resource types and each type's CRUD contract |
-| Implementation | jive-connector-git-host-github | Browser connect code and the component that calls GitHub |
+| Provider abstract | jive-abstract-resource-provider-git-host | Resource types and each type's CRUD contract |
+| Implementation | jive-connector-github | Browser connect code and the component that calls GitHub |
 
 The shared connector abstract is a library; each provider abstract supplies its own CLI for scaffolding, building,
 auditing and publishing implementations.
@@ -25,12 +25,13 @@ auditing and publishing implementations.
 
 | Provider | Resource types | Implementation |
 | --- | --- | --- |
-| git-host | organization, repository | jive-connector-git-host-github |
-| package-registry | organization, package | jive-connector-package-registry-npm |
-| static-site-host | site | jive-connector-static-site-host-github-pages |
-| domain-host | zone, record | No implementation in this change |
-| backend-host | Convex server | jive-connector-backend-host-convex |
-| task-board | board, task | jive-connector-task-board-jira |
+| git-host | organization, repository | jive-connector-github |
+| package-registry | organization, package | jive-connector-npm |
+| static-site-host | site | jive-connector-github |
+| domain-host | zone, record | jive-connector-cloudflare |
+| backend-host | Convex server | jive-connector-convex |
+| task-board | board, task | jive-connector-jira |
+| compute | worker, filesystem | jive-connector-digitalocean |
 
 The shared abstract and package-registry provider abstract are published at 0.5.1. The other five provider abstracts
 and the implementations are under review and have not completed release. Jira operations remain read only. Existing organizations must reuse their
