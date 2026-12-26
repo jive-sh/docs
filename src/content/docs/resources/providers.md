@@ -57,8 +57,8 @@ A connector is a dependency of an organization, and its Convex component runs in
 with a diagram. The outside system's sign-in ends at that server: for an OAuth or device sign-in, the component swaps
 the grant for tokens and stores the resulting credential sealed in its own tables under `CONNECTION_KEY`. The
 organization's server also stores the organization's P-256 passkey root key, per-`rpId` passkeys, and Ed25519 SSH key
-(`keys:*`), wiring an internal Convex `FunctionHandle` (`keys:signPasskeyInternal`) into mounted connectors such as
-`jive-connector-npm` for in-process 2FA signing (central-server org passkey APIs were retired in
+(`keys:*`). A connector such as `jive-connector-npm` has it sign with a passkey only for the sites the connector's
+identity declares ([Organization passkey setup](/resources/connect/#organization-passkey-setup-v1); central-server org passkey APIs were retired in
 [jive-sh/server#7](https://github.com/jive-sh/server/pull/7)). The organization's server verifies the caller's account,
 organization, and role from a short-lived `organizations:accessToken` signed by Jive's main server (or `workerOf` for
 compute workers). Each operation checks organization ownership, connection reach, and resource permission before the

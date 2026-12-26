@@ -119,10 +119,12 @@ signing passkey and registers it on the provider once.
 - **Keys live on each organization's own Convex server.** `jive-abstract-organization@0.33.0` stores the organization's
   P-256 passkey root key, per-`rpId` passkey records, and Ed25519 SSH key sealed under `CONNECTION_KEY` (`keys:*`).
   People, the Jive app, and `jive-daemon` authenticate with an `organizations:accessToken` bearer token; scoped compute
-  workers authenticate through `workerOf`; and mounted connectors sign WebAuthn assertions in-process via an internal
-  Convex `FunctionHandle` (`keys:signPasskeyInternal`, wired on deploy by `connectors:configurePasskeySigners`) with no
-  HTTP loopback. Central-server `signingPasskey`, `accountKeys.orgKeychain`, and `POST /org-passkey/npm` are retired
+  workers authenticate through `workerOf`. Central-server `signingPasskey`, `accountKeys.orgKeychain`, and `POST /org-passkey/npm` are retired
   ([jive-sh/server#7](https://github.com/jive-sh/server/pull/7)).
+- **A connector signs only for the sites it declares** (`jive-abstract-organization` 0.36.0+). A connector's identity
+  lists its sites in `passkeySites`, such as `www.npmjs.com` for npm. On each deploy the organization's server gives each
+  of those connectors a random key of its own. It then signs only for the sites the key's connector declares, and only
+  bytes that name the same site.
 - **Deep links + native OS Passkey Provider (no browser extension or WebView).** Browser extension page-flow automation
   ([jive-sh/jive-abstract-connector#3](https://github.com/jive-sh/jive-abstract-connector/issues/3),
   [jive-sh/extension#1](https://github.com/jive-sh/extension/issues/1)) and an embedded WebView were dropped for v1.
@@ -137,11 +139,25 @@ signing passkey and registers it on the provider once.
   mobile web (`jive.sh`) reactively detect whether at least one of the user's devices has Jive enabled—allowing
   same-device or cross-device WebAuthn QR passkey registration without localhost probes or Universal Link hacks
   ([Sessions](/server/sessions/#native-passkey-provider-readiness)).
-- **Verification.** `connectors:markPasskeyVerified` currently verifies that the organization server holds a passkey
-  record for the connector's `rpId` (for example `www.npmjs.com`) and marks the connection verified via
-  `passkeyReference:markVerified`. Tightening verification to confirm live on the provider that the organization's exact
-  `credentialId` is registered is tracked in
-  [jive-sh/jive-connector-npm#5](https://github.com/jive-sh/jive-connector-npm/issues/5).
+- **Verification** (`jive-connector-npm` 0.5.0+). An owner completes the step with `connectors:completeSetupStep`, and
+  the connector asks its own system for proof first. npm puts its security-key page in front of a package's list of
+  trusted publishers, so the connector has the organization's passkey answer that page. The step is done once npm
+  approves, and nothing changes at npm. Until then the account's status is `SetupIncomplete`.
+
+## Account status
+
+**Built** (`jive-abstract-connector` 0.14.0+). Each connected account has a status, which `connectors:groups` returns and
+the app shows under its connector:
+
+| Status | The app shows | When |
+| --- | --- | --- |
+| `Connected` | Connected | The sign-in works and every setup step is done. |
+| `SetupIncomplete` | Setup incomplete | A step a person takes at the outside system isn't done. |
+| `SignInExpired` | Sign-in expired | The outside system said the sign-in is no longer valid. A new sign-in clears it. |
+
+A connector learns that a sign-in expired from the calls it makes anyway, and each one's README names the answers that
+count. A missing permission, a rate limit, an outage or a timeout never does. Nothing asks an outside system on a
+schedule, so an unused account keeps its last status.
 
 ## Browser extension (dropped for v1; marked for deletion)
 
@@ -200,10 +216,9 @@ design above, the daemon hands the whole sign-in to `connections:connect`, the o
 
 ## Open items
 
-- **Live provider-side passkey verification.** `connectors:markPasskeyVerified` currently verifies only that the
-  organization server holds a passkey for the connector's `rpId`. Confirming live on npm that the organization's exact
-  `credentialId` is registered (and verifying Convex `fetch()` against Cloudflare challenges) is tracked in
-  [jive-sh/jive-connector-npm#5](https://github.com/jive-sh/jive-connector-npm/issues/5).
+- **npm's page behind Cloudflare.** Completing npm's setup step needs Convex's `fetch()` to read npm's security-key page.
+  Whether Cloudflare lets it through hasn't been checked against npm itself
+  ([jive-sh/jive-connector-npm#5](https://github.com/jive-sh/jive-connector-npm/issues/5)).
 - **Pre-rename connector cleanup.** All 14 legacy `jive-connector-<kind>-<vendor>` and `jive-abstract-connector-<kind>`
   packages have zero active code dependents (3 legacy GitHub repositories deleted); npm unpublish is tracked in
   [jive-sh/jive-abstract-connector#1](https://github.com/jive-sh/jive-abstract-connector/issues/1).

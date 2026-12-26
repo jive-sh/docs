@@ -69,8 +69,8 @@ There are two npm credential paths during the transition to organization-owned c
   installs `jive-connector-npm` on its own Convex server and registers its organization P-256 passkey (`keys:*`) on
   npm's 2FA settings page using the v1 deep-link and Jive app OS Passkey Provider flow
   ([Organization passkey setup](/resources/connect/#organization-passkey-setup-v1)). On deploy,
-  `connectors:configurePasskeySigners` wires an internal Convex `FunctionHandle` (`keys:signPasskeyInternal`) into the
-  npm connector so guarded npm writes sign WebAuthn 2FA challenges in-process without an HTTP loopback. For publishing,
+  `connectors:configurePasskeySigners` lets the npm connector sign npm's WebAuthn 2FA challenges with that passkey, for
+  `www.npmjs.com` and no other site. For publishing,
   a verified deploy job exchanges its GitHub Actions ID token (audience `npm:registry.npmjs.org`) through
   `connection.issue` for a short-lived, per-package `NPM_TOKEN` via npm trusted publishing. Under the 2026-12-26
   organization-wiring decision ([Provisioning](/resources/provision/#organization-side-wiring-and-setup-on-deploy)),

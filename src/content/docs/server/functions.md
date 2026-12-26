@@ -39,8 +39,8 @@ Native Jive app sessions (`0.11.0+`) also report `passkeyProviderEnabled` to `@j
 Central-server organization passkey APIs (`signingPasskey:*`, `accountKeys.orgKeychain`, and `POST /org-passkey/npm`)
 have been retired ([jive-sh/server#7](https://github.com/jive-sh/server/pull/7)). Organization P-256 passkeys and Ed25519
 SSH keys now live on each organization's own Convex server (`jive-abstract-organization@0.33.0`, `keys:*`), authenticated
-via `organizations:accessToken` for people/app/daemon, `workerOf` for scoped workers, and an internal Convex
-`FunctionHandle` (`keys:signPasskeyInternal`) for connector signing.
+via `organizations:accessToken` for people/app/daemon, `workerOf` for scoped workers, and a key of each connector's own
+(`connectors:signPasskey`) for connector signing.
 
 ## Decided, not built
 
