@@ -114,6 +114,10 @@ with <code dir="auto">ConvexHttpClient</code> and the typed <code dir="auto">api
 <td>Revokes the session</td>
 </tr>
 <tr>
+<td><code dir="auto">organizations:accessToken</code></td>
+<td>Issues a short-lived signed token naming the caller’s account, organization, and role for calling that organization’s Convex server (<code dir="auto">jive-abstract-organization</code>)</td>
+</tr>
+<tr>
 <td><code dir="auto">accounts:me</code></td>
 <td>The signed-in account and its passkeys</td>
 </tr>
@@ -141,9 +145,14 @@ with <code dir="auto">ConvexHttpClient</code> and the typed <code dir="auto">api
 </table>
 <p><strong>Decided</strong> (Alex, 2026-11-01): “There’s just an ssh sign request. You don’t create keys. You can fetch the public key
 or sign”. Jive makes each account’s key at sign-up and rotates it.</p>
-<p>The npm connection functions (<code dir="auto">connections:completeNpmConnection</code>, <code dir="auto">npmSessions:*</code>, <code dir="auto">signingPasskey:*</code>) belong to the
-npm publishing work in a separate project and aren’t covered here. None of them hands a person’s session the
-organization’s npm token.</p>
+<p>Native Jive app sessions (<code dir="auto">0.11.0+</code>) also report <code dir="auto">passkeyProviderEnabled</code> to <code dir="auto">@jive-sh/server</code> so web clients
+(<code dir="auto">jive.sh</code>) can reactively check whether at least one of the user’s devices has Jive enabled as an OS Passkey Provider
+(<a href="/server/sessions/#native-passkey-provider-readiness">Sessions</a>).</p>
+<p>Central-server organization passkey APIs (<code dir="auto">signingPasskey:*</code>, <code dir="auto">accountKeys.orgKeychain</code>, and <code dir="auto">POST /org-passkey/npm</code>)
+have been retired (<a href="https://github.com/jive-sh/server/pull/7">jive-sh/server#7</a>). Organization P-256 passkeys and Ed25519
+SSH keys now live on each organization’s own Convex server (<code dir="auto">jive-abstract-organization@0.33.0</code>, <code dir="auto">keys:*</code>), authenticated
+via <code dir="auto">organizations:accessToken</code> for people/app/daemon, <code dir="auto">workerOf</code> for scoped workers, and an internal Convex
+<code dir="auto">FunctionHandle</code> (<code dir="auto">keys:signPasskeyInternal</code>) for connector signing.</p>
 <div class="sl-heading-wrapper level-h2"><h2 id="decided-not-built">Decided, not built</h2><a class="sl-anchor-link" href="#decided-not-built"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Decided, not built”</span></a></div>
 <table>
 <thead>

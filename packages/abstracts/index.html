@@ -136,22 +136,28 @@ never through hand-written <code dir="auto">exports</code>.</p>
 <td>Built</td>
 </tr>
 <tr>
+<td><code dir="auto">jive-abstract-resource-provider</code></td>
+<td><code dir="auto">src/index.ts</code></td>
+<td>The <code dir="auto">defineResourceProvider</code> definition for a <code dir="auto">jive-resource-provider-&lt;kind&gt;</code> package (resource types, ID formats, permissions and operations)</td>
+<td>Built</td>
+</tr>
+<tr>
 <td><code dir="auto">jive-abstract-connector</code></td>
 <td><code dir="auto">src/component/</code></td>
 <td>The Convex component: <code dir="auto">convex.config.ts</code>, <code dir="auto">schema.ts</code> and its functions</td>
 <td>Built</td>
 </tr>
 <tr>
-<td>A provider abstract (<code dir="auto">jive-abstract-resource-provider-package-registry</code>)</td>
+<td>A resource provider (<code dir="auto">jive-resource-provider-package-registry</code>)</td>
 <td><code dir="auto">src/component/&lt;resource type&gt;.ts</code></td>
-<td>One module per resource type the provider defines</td>
-<td>Proposed</td>
+<td>One module per resource type the provider defines, implemented by a connector</td>
+<td>Built</td>
 </tr>
 <tr>
 <td></td>
 <td><code dir="auto">src/connect/</code></td>
-<td>The provider’s frontend code that walks a person through the outside system’s screens to produce a credential (<a href="/resources/connect/">Connecting an account</a>)</td>
-<td>Proposed</td>
+<td>Browser extension page-flow automation was dropped for v1 (<a href="https://github.com/jive-sh/jive-abstract-connector/issues/3">jive-sh/jive-abstract-connector#3</a>, <a href="https://github.com/jive-sh/extension/issues/1">jive-sh/extension#1</a>); v1 uses deep links + native OS Passkey Provider (<a href="/resources/connect/#organization-passkey-setup-v1">Connecting an account</a>)</td>
+<td>Dropped for v1</td>
 </tr>
 </tbody>
 </table>

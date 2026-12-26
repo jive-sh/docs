@@ -75,8 +75,9 @@
 packages or sites. A workflow declares resources by provider and type, and the organization binds those declarations
 to resources of its connectors. The resource-binding implementation is being reviewed; it is not deployed yet.</p>
 <div class="sl-heading-wrapper level-h2"><h2 id="packages">Packages</h2><a class="sl-anchor-link" href="#packages"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Packages”</span></a></div>
-<p>Connector packages follow the <a href="/packages/names/">package name</a> conventions: abstractions are <code dir="auto">jive-abstract-*</code> and
-connectors are <code dir="auto">jive-connector-*</code>. Each package declares what it extends as a dependency in its <code dir="auto">package.json</code>.</p>
+<p>Connector packages follow the <a href="/packages/names/">package name</a> conventions: abstractions are <code dir="auto">jive-abstract-*</code>,
+resource providers are <code dir="auto">jive-resource-provider-*</code> (extending <code dir="auto">jive-abstract-resource-provider</code>), and connectors are
+<code dir="auto">jive-connector-*</code>. Each package declares what it extends as a dependency in its <code dir="auto">package.json</code>.</p>
 <table>
 <thead>
 <tr>
@@ -87,24 +88,30 @@ connectors are <code dir="auto">jive-connector-*</code>. Each package declares w
 </thead>
 <tbody>
 <tr>
-<td>Shared abstract</td>
-<td>jive-abstract-connector</td>
-<td>Connections, grants, credential handling and the Convex component shape</td>
+<td>Provider abstract</td>
+<td>jive-abstract-resource-provider</td>
+<td>Shared provider DSL, wire validators, contract checks, manifest schema and the <code dir="auto">jive-resource-provider</code> CLI</td>
 </tr>
 <tr>
-<td>Provider abstract</td>
-<td>jive-abstract-resource-provider-git-host</td>
-<td>Resource types and each type’s CRUD contract</td>
+<td>Resource provider</td>
+<td>jive-resource-provider-git-host</td>
+<td>Resource types and each type’s CRUD contract (extends <code dir="auto">jive-abstract-resource-provider</code>)</td>
+</tr>
+<tr>
+<td>Connector abstract</td>
+<td>jive-abstract-connector</td>
+<td>Connections, grants, credential handling, the Convex component shape and the <code dir="auto">jive-connector</code> CLI</td>
 </tr>
 <tr>
 <td>Implementation</td>
 <td>jive-connector-github</td>
-<td>Browser connect code and the component that calls GitHub</td>
+<td>The Convex component that calls GitHub (extends <code dir="auto">jive-abstract-connector</code>; browser extension page-flow automation was dropped for v1)</td>
 </tr>
 </tbody>
 </table>
-<p>The shared connector abstract is a library; each provider abstract supplies its own CLI for scaffolding, building,
-auditing and publishing implementations.</p>
+<p><code dir="auto">jive-abstract-resource-provider</code> supplies the <code dir="auto">jive-resource-provider</code> CLI for scaffolding, building, auditing and
+publishing <code dir="auto">jive-resource-provider-&lt;kind&gt;</code> packages, and <code dir="auto">jive-abstract-connector</code> supplies the <code dir="auto">jive-connector</code> CLI
+for connector implementations.</p>
 <div class="sl-heading-wrapper level-h2"><h2 id="providers-and-resource-types">Providers and resource types</h2><a class="sl-anchor-link" href="#providers-and-resource-types"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Providers and resource types”</span></a></div>
 <table>
 <thead>
@@ -137,8 +144,8 @@ auditing and publishing implementations.</p>
 </tr>
 <tr>
 <td>backend-host</td>
-<td>Convex server</td>
-<td>jive-connector-convex</td>
+<td>server, deployment</td>
+<td>jive-connector-convex, jive-connector-cloudflare</td>
 </tr>
 <tr>
 <td>task-board</td>
@@ -150,21 +157,49 @@ auditing and publishing implementations.</p>
 <td>worker, filesystem</td>
 <td>jive-connector-digitalocean</td>
 </tr>
+<tr>
+<td>observability</td>
+<td>metric, monitor, log</td>
+<td>jive-connector-maple</td>
+</tr>
+<tr>
+<td>object-store</td>
+<td>bucket</td>
+<td>jive-connector-cloudflare</td>
+</tr>
+<tr>
+<td>classifier</td>
+<td>classifier</td>
+<td>jive-connector-typesafe</td>
+</tr>
+<tr>
+<td>skill-files</td>
+<td>library</td>
+<td>jive-connector-skill-sync</td>
+</tr>
 </tbody>
 </table>
-<p>The shared abstract and package-registry provider abstract are published at 0.5.1. The other five provider abstracts
-and the implementations are under review and have not completed release. Jira operations remain read only. Existing organizations must reuse their
-configured managed Convex target, exactly one per organization; deployment must not provision a replacement target.</p>
+<p>The resource providers above extend <code dir="auto">jive-abstract-resource-provider</code> and are published under the current
+<code dir="auto">jive-resource-provider-&lt;kind&gt;</code> names alongside <code dir="auto">jive-connector-&lt;system&gt;</code> connector implementations (migration tracked in
+<a href="https://github.com/jive-sh/jive-abstract-connector/issues/9">jive-sh/jive-abstract-connector#9</a>). All 14 legacy pre-rename
+<code dir="auto">jive-connector-&lt;kind&gt;-&lt;vendor&gt;</code> and <code dir="auto">jive-abstract-connector-&lt;kind&gt;</code> packages have zero active code dependents (3
+legacy GitHub repositories deleted); npm unpublish is tracked in
+<a href="https://github.com/jive-sh/jive-abstract-connector/issues/1">jive-sh/jive-abstract-connector#1</a>. Jira operations remain
+read only. Existing organizations must reuse their configured managed Convex target, exactly one per organization;
+deployment must not provision a replacement target.</p>
 <div class="sl-heading-wrapper level-h2"><h2 id="connections-and-calls">Connections and calls</h2><a class="sl-anchor-link" href="#connections-and-calls"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Connections and calls”</span></a></div>
-<p>A connector is a dependency of an organization, and its Convex component runs in the organization’s own server, not in
-Jive’s main server. <a href="/resources/connect/#how-an-organization-adds-a-connector">How an organization adds a connector</a>
-shows the whole flow, with a diagram. The outside system’s sign-in ends at that server: for an OAuth sign-in, the
-system redirects there, and the component swaps the code for tokens. The component stores the resulting credential
-sealed in its own tables. The organization’s server learns the caller’s account, organization and role from a
-short-lived token Jive’s main server signs. Today the connectors are still installed in Jive’s main server, which
-reads the caller from its own records. Each operation checks organization ownership, connection reach and resource
-permission before the system’s code receives the opened credential. Neither a client nor a job receives the
-connection token.</p>
+<p>A connector is a dependency of an organization, and its Convex component runs in the organization’s own server
+(<code dir="auto">jive-abstract-organization</code> 0.33.0+), not in Jive’s main server.
+<a href="/resources/connect/#how-an-organization-adds-a-connector">How an organization adds a connector</a> shows the whole flow,
+with a diagram. The outside system’s sign-in ends at that server: for an OAuth or device sign-in, the component swaps
+the grant for tokens and stores the resulting credential sealed in its own tables under <code dir="auto">CONNECTION_KEY</code>. The
+organization’s server also stores the organization’s P-256 passkey root key, per-<code dir="auto">rpId</code> passkeys, and Ed25519 SSH key
+(<code dir="auto">keys:*</code>), wiring an internal Convex <code dir="auto">FunctionHandle</code> (<code dir="auto">keys:signPasskeyInternal</code>) into mounted connectors such as
+<code dir="auto">jive-connector-npm</code> for in-process 2FA signing (central-server org passkey APIs were retired in
+<a href="https://github.com/jive-sh/server/pull/7">jive-sh/server#7</a>). The organization’s server verifies the caller’s account,
+organization, and role from a short-lived <code dir="auto">organizations:accessToken</code> signed by Jive’s main server (or <code dir="auto">workerOf</code> for
+compute workers). Each operation checks organization ownership, connection reach, and resource permission before the
+system’s code receives the opened credential. Neither a client nor a job receives the connection token.</p>
 <p>Every resource type defines create, get, list, update and remove, plus any declared operations. IDs are parsed before
 use; rename destinations and secondary resource arguments require their own grants. A grant can pin the provider’s
 immutable resource ID. An implementation that cannot safely honor a pin must refuse that operation.</p>
