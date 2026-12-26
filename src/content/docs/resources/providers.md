@@ -9,17 +9,20 @@ to resources of its connectors. The resource-binding implementation is being rev
 
 ## Packages
 
-Connector packages follow the [package name](/packages/names/) conventions: abstractions are `jive-abstract-*` and
-connectors are `jive-connector-*`. Each package declares what it extends as a dependency in its `package.json`.
+Connector packages follow the [package name](/packages/names/) conventions: abstractions are `jive-abstract-*`,
+resource providers are `jive-resource-provider-*` (extending `jive-abstract-resource-provider`), and connectors are
+`jive-connector-*`. Each package declares what it extends as a dependency in its `package.json`.
 
 | Layer | Package | Defines |
 | --- | --- | --- |
-| Shared abstract | jive-abstract-connector | Connections, grants, credential handling and the Convex component shape |
-| Provider abstract | jive-abstract-resource-provider-git-host | Resource types and each type's CRUD contract |
-| Implementation | jive-connector-github | The Convex component that calls GitHub (browser extension page-flow automation was dropped for v1) |
+| Provider abstract | jive-abstract-resource-provider | Shared provider DSL, wire validators, contract checks, manifest schema and the `jive-resource-provider` CLI |
+| Resource provider | jive-resource-provider-git-host | Resource types and each type's CRUD contract (extends `jive-abstract-resource-provider`) |
+| Connector abstract | jive-abstract-connector | Connections, grants, credential handling, the Convex component shape and the `jive-connector` CLI |
+| Implementation | jive-connector-github | The Convex component that calls GitHub (extends `jive-abstract-connector`; browser extension page-flow automation was dropped for v1) |
 
-The shared connector abstract is a library; each provider abstract supplies its own CLI for scaffolding, building,
-auditing and publishing implementations.
+`jive-abstract-resource-provider` supplies the `jive-resource-provider` CLI for scaffolding, building, auditing and
+publishing `jive-resource-provider-<kind>` packages, and `jive-abstract-connector` supplies the `jive-connector` CLI
+for connector implementations.
 
 ## Providers and resource types
 
@@ -29,12 +32,17 @@ auditing and publishing implementations.
 | package-registry | organization, package | jive-connector-npm |
 | static-site-host | site | jive-connector-github |
 | domain-host | zone, record | jive-connector-cloudflare |
-| backend-host | Convex server | jive-connector-convex |
+| backend-host | server, deployment | jive-connector-convex, jive-connector-cloudflare |
 | task-board | board, task | jive-connector-jira |
 | compute | worker, filesystem | jive-connector-digitalocean |
+| observability | metric, monitor, log | jive-connector-maple |
+| object-store | bucket | jive-connector-cloudflare |
+| classifier | classifier | jive-connector-typesafe |
+| skill-files | library | jive-connector-skill-sync |
 
-The shared abstract, provider abstracts, and connector implementations above are published under the current
-`jive-abstract-resource-provider-<kind>` and `jive-connector-<system>` names. All 14 legacy pre-rename
+The resource providers above extend `jive-abstract-resource-provider` and are published under the current
+`jive-resource-provider-<kind>` names alongside `jive-connector-<system>` connector implementations (migration tracked in
+[jive-sh/jive-abstract-connector#9](https://github.com/jive-sh/jive-abstract-connector/issues/9)). All 14 legacy pre-rename
 `jive-connector-<kind>-<vendor>` and `jive-abstract-connector-<kind>` packages have zero active code dependents (3
 legacy GitHub repositories deleted); npm unpublish is tracked in
 [jive-sh/jive-abstract-connector#1](https://github.com/jive-sh/jive-abstract-connector/issues/1). Jira operations remain

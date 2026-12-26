@@ -34,7 +34,7 @@ sequenceDiagram
   participant DO as DigitalOcean
   You->>App: + Add connector, Kind Compute
   App->>Jive: package index (connector kinds and connectors)
-  Jive-->>App: jive-abstract-resource-provider-compute, jive-connector-digitalocean
+  Jive-->>App: jive-resource-provider-compute, jive-connector-digitalocean
   App->>Jive: connector details for DigitalOcean
   Jive-->>App: identity: name DigitalOcean, input region (choice), steps oauth-pkce → done
   App-->>You: form with Region picker and Connect
@@ -57,9 +57,9 @@ sequenceDiagram
   App-->>You: Compute → DigitalOcean ✓
 ```
 
-1. **Pick a kind and a connector.** The app reads Jive's package index. A connector kind is a provider abstract,
-   such as `jive-abstract-resource-provider-compute`, and a connector implements one, such as
-   `jive-connector-digitalocean`.
+1. **Pick a kind and a connector.** The app reads Jive's package index. A connector kind is a resource provider
+   package extending `jive-abstract-resource-provider`, such as `jive-resource-provider-compute`, and a connector
+   implements one, such as `jive-connector-digitalocean`.
 2. **Show the connector's form.** The app asks Jive's main server for the connector's details: its identity, read
    from the connector's npm package. An identity
    ([`ConnectorIdentity`](https://github.com/jive-sh/jive-abstract-connector/blob/b2382cf1347af347218f77b93e5bdedaed8a6d6c/src/internal/public/declaration.ts#L16-L26))

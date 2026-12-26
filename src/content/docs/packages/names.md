@@ -1,18 +1,21 @@
 ---
 title: Package names
-description: The three prefixes a Jive package name can have, and how the CLI finds packages by name.
+description: The four prefixes a Jive package name can have, and how the CLI finds packages by name.
 ---
 
 A package's name is part of the API: it says what the package is, and the CLI finds packages by their names.
 
-## Three conventions
+## Four conventions
 
-**Decided** (Alex, 2026-12-02). Jive's packages follow exactly three naming conventions:
+**Decided** (Alex, 2026-12-02; extended with `jive-resource-provider-*` in
+[jive-sh/jive-abstract-connector#6](https://github.com/jive-sh/jive-abstract-connector/issues/6) and
+[#9](https://github.com/jive-sh/jive-abstract-connector/issues/9)). Jive's packages follow four naming conventions:
 
 | Prefix | What it is | Example |
 | --- | --- | --- |
 | `jive-abstract-*` | An **abstraction**: defines one kind of package, as an abstract class does. Other packages extend it. | `jive-abstract-library` |
-| `jive-connector-*` | A **connector**: connects an organization to one outside system | `jive-connector-cloudflare` |
+| `jive-resource-provider-*` | A **resource provider** extending `jive-abstract-resource-provider`: defines the resource types, ID formats, permissions and operations for one kind of outside system | `jive-resource-provider-observability` |
+| `jive-connector-*` | A **connector**: connects an organization to one outside system and implements one or more resource providers | `jive-connector-cloudflare` |
 | `jive-agentic-workflow-*` | A **workflow** | `jive-agentic-workflow-skill-refinement` |
 
 Everything after the prefix is the package's own name. Jive reads nothing more from it: `jive-abstract-app-expo` and
