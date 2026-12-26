@@ -18,8 +18,9 @@ them are available via cli".
 ## Signing a program in with a passkey
 
 **Built** (jive 0.13, `@jive-sh/server` 0.13). On a person's machine only `jive-daemon` signs in. `jive login`, any
-`jive` command that needs a session, the Jive browser extension, and any program that runs one of them ask the daemon
-on its socket, so programs asking at the same time share one request and the person gets one prompt.
+`jive` command that needs a session, and any program that runs one of them ask the daemon on its socket, so programs
+asking at the same time share one request and the person gets one prompt. *(Browser extension automation was dropped
+for v1 and `jive-sh/extension` is marked for deletion.)*
 
 1. The daemon reads which program asked from the socket's peer process and its parents. It keeps only program names
    ([caller-chain](https://github.com/jive-sh/jive/blob/b3a76b58034bcaf158ff1ea4284ed2fd57dc1f75/src/modules/caller-chain/program-names.ts#L1-L28)), never command lines.

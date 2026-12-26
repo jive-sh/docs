@@ -72,7 +72,15 @@ There are two npm credential paths during the transition to organization-owned c
   `connectors:configurePasskeySigners` wires an internal Convex `FunctionHandle` (`keys:signPasskeyInternal`) into the
   npm connector so guarded npm writes sign WebAuthn 2FA challenges in-process without an HTTP loopback. For publishing,
   a verified deploy job exchanges its GitHub Actions ID token (audience `npm:registry.npmjs.org`) through
-  `connection.issue` for a short-lived, per-package `NPM_TOKEN` via npm trusted publishing. Central-server org passkey
+  `connection.issue` for a short-lived, per-package `NPM_TOKEN` via npm trusted publishing. Under the 2026-12-26
+  organization-wiring decision ([Provisioning](/resources/provision/#organization-side-wiring-and-setup-on-deploy)),
+  wiring a repository's `package-registry.package` resource to its `git-host.repository` resource calls `setup` on the
+  bound connector at **organization deploy time**—creating the package and registering trusted publishing then, rather
+  than during package CI—so `jive-abstract-library` stays registry-independent and speaks only to
+  `package-registry.package` via `@jive-sh/jive`. The CI-time `/ci/package-registry/provision` route currently shipped
+  in `jive-abstract-organization`'s
+  [`app/connectors/npm-provision.ts`](https://github.com/jive-sh/jive-abstract-organization/blob/849f1210cc678a6a39ec7440db1b00fc2abcf946/app/connectors/npm-provision.ts)
+  is a legacy deviation being removed. Central-server org passkey
   endpoints (`signingPasskey`, `accountKeys.orgKeychain`, `POST /org-passkey/npm`) are retired
   ([jive-sh/server#7](https://github.com/jive-sh/server/pull/7)), and the manual "Approve on npm" / 5-minute 2FA skip UI
   is retired ([jive-sh/app#13](https://github.com/jive-sh/app/pull/13)). Live provider-side verification of the

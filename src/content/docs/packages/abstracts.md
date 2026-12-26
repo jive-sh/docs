@@ -50,6 +50,15 @@ publishes that schema as JSON Schema, so an editor completes and checks the bloc
   reserved or doesn't exist. Built in `jive-abstract-library` 0.16.0.
 - `$schema` points at `./package.schema.json`. That file is gitignored: `jive-library dev`, the dev server,
   regenerates it on every change to `src/` or `package.json`.
+- **Generic resource declarations and abstract boundaries (Decided, 2026-12-26):** Repositories declare only the
+  generic resources they deploy to or use in `package.json` (no connector names, no account IDs, and no CI manifest
+  `selectors`). Package abstracts such as `jive-abstract-library` stay completely registry-independent, speaking only
+  to `package-registry.package` through `@jive-sh/jive`, while the organization (`jive-abstract-organization`) wires
+  declared resources to installed connectors/accounts (`<connector>.<id>`, falling back to the organization's default
+  connector for that `<resource-provider>`) and runs cross-resource `setup` operations at organization deploy time.
+  `jive-abstract-organization` itself owns only generic wiring between connectors, workflows, and repositories;
+  provider-specific routes and workflow runtime modules currently shipped in it are legacy deviations being removed
+  ([Organization boundary](/resources/providers/#organization-boundary-current-implementation-vs-target)).
 
 ## 3. The folders under `src`
 
@@ -64,7 +73,7 @@ never through hand-written `exports`.
 | `jive-abstract-resource-provider` | `src/index.ts` | The `defineResourceProvider` definition for a `jive-resource-provider-<kind>` package (resource types, ID formats, permissions and operations) | Built |
 | `jive-abstract-connector` | `src/component/` | The Convex component: `convex.config.ts`, `schema.ts` and its functions | Built |
 | A resource provider (`jive-resource-provider-package-registry`) | `src/component/<resource type>.ts` | One module per resource type the provider defines, implemented by a connector | Built |
-| | `src/connect/` | Browser extension page-flow automation was dropped for v1 ([jive-sh/jive-abstract-connector#3](https://github.com/jive-sh/jive-abstract-connector/issues/3), [jive-sh/extension#1](https://github.com/jive-sh/extension/issues/1)); v1 uses deep links + native OS Passkey Provider ([Connecting an account](/resources/connect/#organization-passkey-setup-v1)) | Dropped for v1 |
+| | `src/connect/` | Browser extension page-flow automation was dropped for v1 and `jive-sh/extension` is marked for deletion ([jive-sh/jive-abstract-connector#3](https://github.com/jive-sh/jive-abstract-connector/issues/3), [jive-sh/extension#1](https://github.com/jive-sh/extension/issues/1)); v1 uses deep links + native OS Passkey Provider ([Connecting an account](/resources/connect/#organization-passkey-setup-v1)) | Dropped for v1 |
 
 ## 4. The shared tsconfig
 

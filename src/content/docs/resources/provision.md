@@ -1,12 +1,37 @@
 ---
 title: Provisioning
-description: Making sure a resource exists, from a deploy job or a person's terminal.
+description: Setting up wired resources on organization deploy, and making sure a resource exists from a deploy job or terminal.
 ---
 
-`provision` makes sure one resource exists. It is idempotent: a deploy calls it every run, and a resource that
-already exists comes back `ready`.
+In the target architecture decided on 2026-12-26, cross-resource setup—such as creating a package on a registry and
+registering trusted publishing for its repository—runs when the **organization deploys**, via the resource type's
+`setup` operation on the bound connector. Today's shipped `jive provision` command still provisions resources from a
+deploy job or a person's terminal idempotently: a resource that already exists comes back `ready`.
 
-## The CLI
+## Organization-side wiring and `setup` on deploy
+
+**Decided** (Alex, 2026-12-26; not yet built):
+
+1. **Repositories declare only generic resources.** A repository lists the generic resources it deploys to or uses in
+   `package.json`—by `<resource-provider>` and resource type, with no connector names, no account IDs, and no CI
+   manifest `selectors`.
+2. **Organizations wire resources to connectors.** An organization (`jive-abstract-organization`) declares its
+   repositories and workflows and wires each declared resource to a specific installed connector and account
+   (`<connector>.<id>`), falling back to the organization's default connector for that `<resource-provider>` when no
+   explicit binding is configured.
+3. **Resource types define `setup` for wired references.** A resource type can define a `setup` operation that takes
+   another resource reference. When the organization deploys, it runs `setup` on the bound connector for each wired
+   resource. For example, wiring a `package-registry.package` resource to a `git-host.repository` resource calls
+   `setup` on the bound `package-registry` connector at organization deploy time—creating the package and registering
+   trusted publishing before package CI runs, rather than during package CI.
+4. **Abstracts stay registry- and vendor-independent.** Package abstracts such as `jive-abstract-library` contain no
+   registry-specific provisioning code or hardcoded npm assumptions; they speak only to `package-registry.package`
+   through `@jive-sh/jive`.
+
+See [Connectors](/resources/providers/#organization-boundary-current-implementation-vs-target) for
+`jive-abstract-organization`'s strict target boundary and the shipped modules marked as legacy deviations.
+
+## The CLI (`jive provision`)
 
 **Decided** (Alex, 2026-11-04): "For provision, shouldn't kind be any kind of resource? And then the resource's
 creation args need to be supplied. If we're adding a resource provider, both the resource provider and the type of
@@ -75,7 +100,14 @@ An organization's Convex app deploys with `convex-deployment`: its deploy hook r
 
 ## The server call
 
-**Proposed** shape:
+**Current implementation vs target:**
+
+- **Target (Decided, 2026-12-26):** Cross-resource provisioning and wiring run on the organization's own Convex server
+  when the organization deploys. The organization resolves each wired resource to its bound `<connector>.<id>` (or the
+  organization's default connector for that `<resource-provider>`) and invokes the resource type's `setup` operation on
+  that connector with the referenced resource (for example, `package-registry.package` wired to `git-host.repository`).
+  Repositories never select a connector or run provider-specific package setup during package CI.
+- **Proposed shape** for direct on-demand `provision` calls:
 
 ```ts
 provision({
@@ -92,11 +124,17 @@ provision({
 The server that holds the organization's connectors finds that organization's implementation of the provider kind and
 its connected credential. That server is the organization's own
 ([How an organization adds a connector](/resources/connect/#how-an-organization-adds-a-connector)), and Jive's main
-server today. Then it calls the component's `<resource type>.ensure` with the arguments, the caller and the
-credential.
+server today. Then it calls the component's `<resource type>.ensure` (or `setup` on organization deploy) with the
+arguments, the caller, and the credential.
 
-**Built** today: `provision({ sessionToken, kind, instance, pipeline? })`, for kinds `connector-package-registry` and
-`convex-deployment`. `pipeline` is `{ repository: { owner, name }, environment? }`: a person must name it, and a deploy
-job that names one is refused. A `ready` answer carries `outputs` when the kind has any
-([provision.ts](https://github.com/jive-sh/server/blob/40ae14e/convex/provision.ts#L17-L37)).
-`packages:provision` is its older form for npm packages, which `jive-abstract-library`'s deploy calls.
+**Built** today:
+
+- On `@jive-sh/server`: `provision({ sessionToken, kind, instance, pipeline? })`, for kinds
+  `connector-package-registry` and `convex-deployment`. `pipeline` is `{ repository: { owner, name }, environment? }`:
+  a person must name it, and a deploy job that names one is refused. A `ready` answer carries `outputs` when the kind
+  has any ([provision.ts](https://github.com/jive-sh/server/blob/40ae14e/convex/provision.ts#L17-L37)).
+  `packages:provision` is its older form for npm packages, which `jive-abstract-library`'s deploy currently calls.
+- On `jive-abstract-organization` (`0.33.2`):
+  [`app/connectors/npm-provision.ts`](https://github.com/jive-sh/jive-abstract-organization/blob/849f1210cc678a6a39ec7440db1b00fc2abcf946/app/connectors/npm-provision.ts)
+  exposes a CI-time `/ci/package-registry/provision` route hardcoded to `npm`. This route is a **legacy deviation being
+  removed** in favor of generic resource `setup` during organization deploy.

@@ -71,14 +71,21 @@ deploy only publishes it as a library (Alex, 2026-11-28: "the deploy of a workfl
 
 ## What a workflow runs in
 
-**Built as libraries.** Two layers
-([README](https://github.com/jive-sh/jive-abstract-organization/blob/4e7d5b70413aca8421b23eabf699884b416826ff/README.md#what-it-provides)):
-a workflow's engine is a Convex component (`@jive-sh/workflow-platform`), and an organization is the Convex app that
-installs one component for each workflow it runs, binds the resources they declare to its own connections, gives their
-steps to its workers and supplies the implementations its workflows use, such as saving files and running agents.
-Nothing hands a task from one workflow to another, so a task that reaches a sub-workflow step fails there. Jive's
-own organization installs no workflow yet
-([installed.ts](https://github.com/jive-sh/jive-sh-organization/blob/c3c840f5d32b8e878a51fca036b40d32b2dfe8f5/src/convex/installed.ts)).
+**Current implementation vs target:**
+
+- **Decided (Alex, 2026-12-26) target:** `jive-abstract-organization` owns only generic wiring between installed
+  connectors, workflows, and repositories—wiring declared resources to `<connector>.<id>` (falling back to the
+  organization's default connector for `<resource-provider>`) and running resource `setup` operations at organization
+  deploy time ([Organization boundary](/resources/providers/#organization-boundary-current-implementation-vs-target)).
+- **Built today (legacy deviations being removed):** two layers
+  ([README](https://github.com/jive-sh/jive-abstract-organization/blob/849f1210cc678a6a39ec7440db1b00fc2abcf946/README.md#what-it-provides)):
+  a workflow's engine is a Convex component (`@jive-sh/workflow-platform`), and `jive-abstract-organization` currently
+  bundles workflow execution runtime, workflow comments, compute launching, and worker-access modules (`app/workflows`,
+  `app/comments`, `app/compute`, `app/worker-access`) inside the organization Convex app. Those workflow runtime,
+  comment, compute, and worker-access modules are legacy deviations being removed from `jive-abstract-organization`.
+  Nothing hands a task from one workflow to another, so a task that reaches a sub-workflow step fails there. Jive's
+  own organization installs no workflow yet
+  ([installed.ts](https://github.com/jive-sh/jive-sh-organization/blob/c3c840f5d32b8e878a51fca036b40d32b2dfe8f5/src/convex/installed.ts)).
 
 ## Seeing a workflow
 

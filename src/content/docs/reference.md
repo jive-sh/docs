@@ -1,6 +1,6 @@
 ---
 title: API reference
-description: Every contract Jive's packages, CLI, daemon, extension and server agree on.
+description: Every contract Jive's packages, CLI, daemon and server agree on.
 ---
 
 This reference covers every contract a package author, a pipeline, a person's machine or the Jive server relies on,

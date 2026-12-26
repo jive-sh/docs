@@ -95,10 +95,13 @@ connector components into all org's servers ahead of time to make things snappy 
 
 ### What runs differently today
 
-- **Organization servers run connectors and `dependencies:add` (`jive-abstract-organization` 0.33.0+).** An organization
-  server installs its connectors as npm dependencies, commits new connectors to its own repository through
-  `dependencies:add`, runs connector device sign-in directly on its own Convex deployment (`startSignIn` / `pollSignIn`),
-  and stores the organization's P-256 passkeys and Ed25519 SSH key (`keys:*`).
+- **Organization servers run connectors (`jive-abstract-organization` 0.33.0+).** An organization server installs its
+  connectors as npm dependencies, runs connector device sign-in directly on its own Convex deployment (`startSignIn` /
+  `pollSignIn`), and stores the organization's P-256 passkeys and Ed25519 SSH key (`keys:*`). Today it also ships
+  `dependencies:add` (`app/dependencies`) to commit new connectors to its repository, along with provider-specific CI
+  routes and workflow runtime modules; under the 2026-12-26 boundary decision, those modules are **legacy deviations
+  being removed** so `jive-abstract-organization` owns only generic wiring between connectors, workflows, and
+  repositories ([Organization boundary](/resources/providers/#organization-boundary-current-implementation-vs-target)).
 - **Jive's main server still keeps legacy connector mounts during transition**
   ([convex.config.ts](https://github.com/jive-sh/server/blob/a7c86e98242c6b05c1c0b8a44495a7e195ed581f/convex/convex.config.ts)) for older provisioning and
   credential paths, migrated to the current `jive-connector-<system>` packages. Central-server organization passkey
@@ -140,29 +143,31 @@ signing passkey and registers it on the provider once.
   `credentialId` is registered is tracked in
   [jive-sh/jive-connector-npm#5](https://github.com/jive-sh/jive-connector-npm/issues/5).
 
-## Browser extension (dropped for v1 connector setup)
+## Browser extension (dropped for v1; marked for deletion)
 
-**Dropped for v1** ([jive-sh/jive-abstract-connector#3](https://github.com/jive-sh/jive-abstract-connector/issues/3),
+**Dropped for v1; `jive-sh/extension` is marked for deletion**
+([jive-sh/jive-abstract-connector#3](https://github.com/jive-sh/jive-abstract-connector/issues/3),
 [jive-sh/extension#1](https://github.com/jive-sh/extension/issues/1)). Earlier designs proposed a browser extension that
 would run connector-supplied `src/connect/` page flows in the person's desktop browser and intercept WebAuthn calls via
-`jive-daemon`. That page-flow automation approach was replaced for v1 by the deep-link and native OS Passkey Provider
-flow above, which works across mobile and desktop without requiring a browser extension.
+`jive-daemon`. That page-flow automation approach was dropped for v1 in favor of the deep-link and native OS Passkey
+Provider flow above, which works across mobile and desktop without requiring a browser extension.
 
-### What exists today
+### Legacy remnants
 
-**Built:** `jive-daemon` (installed by `@jive-sh/jive`) and `jive-native-host`, which Chrome and Chromium start on
-macOS and Linux to relay messages from the extension to `~/.jive/jive-daemon.sock`
+**Legacy (not used in v1):** `jive-daemon` (installed by `@jive-sh/jive`) still ships `jive-native-host`, which Chrome
+and Chromium could start on macOS and Linux to relay messages from the retired extension to `~/.jive/jive-daemon.sock`
 ([protocol.ts](https://github.com/jive-sh/jive/blob/fc7ac076f46e489f4028186b4ce8053e332622d9/src/modules/extension-daemon/protocol.ts)).
-The extension repository ([jive-sh/extension](https://github.com/jive-sh/extension), `0.2.1`) ships a shared GitHub
-sign-in panel using `jive-connector-github` alongside earlier proof-of-concept npm page-step and security-key hook
-modules. Those npm page-automation and security-key hooks are not used by the v1 connector passkey flow.
+The extension repository ([jive-sh/extension](https://github.com/jive-sh/extension), `0.2.1`) is **marked for deletion**
+and is not an active Jive package; its proof-of-concept GitHub sign-in panel, npm page-step, and security-key hook
+modules are unused by the v1 flow.
 
 ## An OAuth sign-in as the credential
 
 **Decided** (Alex, 2026-11-19): "long term jive will have an extension which obtains credentials for an individual and
 the saves those credentials. seeing the token creation process versus the oauth session obtaining process an oauth
 session req with one click is probably easier to automate. then the daemon grabs the session cookie or wrangler json
-and passes it to jive's backend."
+and passes it to jive's backend." *(Browser extension automation was subsequently dropped for v1 and `jive-sh/extension`
+is marked for deletion; OAuth and device-grant sign-in remain the credential model.)*
 
 Where an outside system offers OAuth, the frontend code gets the credential from the system's own sign-in, not by
 creating an API token:

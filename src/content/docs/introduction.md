@@ -90,12 +90,15 @@ its own. Kinds built today include `jive-abstract-library` (npm libraries and CL
 ([Abstracts](/packages/abstracts/)).
 
 **Resources** are the same idea for what packages use. A **resource provider** is one kind of outside system, such as
-a package registry, offering several resource types, such as packages and orgs. An implementation is a package for one
-system, such as npm. An organization configures one implementation per provider kind, and callers name only the kind:
-from a deploy job, `jive provision connector-package-registry @scope/name` makes sure that package exists on whichever
-registry the organization uses. The decided form names the provider kind and the resource type,
-`jive provision package-registry package @scope/name`, and isn't built yet
-([Connectors](/resources/providers/)).
+a package registry, offering several resource types, such as packages and orgs. A connector implements one or more
+providers for a specific system, such as npm. Repositories declare only generic resources in `package.json` (no
+connector names, account IDs, or CI manifest `selectors`), and the organization wires them to installed connectors
+(`<connector>.<id>`, falling back to the organization's default connector for that `<resource-provider>`). Under the
+2026-12-26 design, cross-resource setup—such as wiring `package-registry.package` to `git-host.repository` to create
+the package and register trusted publishing—runs via `setup` when the organization deploys, keeping abstracts such as
+`jive-abstract-library` registry-independent. Today's shipped deploy hook still runs
+`jive provision connector-package-registry @scope/name` during package CI
+([Connectors](/resources/providers/), [Provisioning](/resources/provision/)).
 
 ## No monorepo needed
 
@@ -131,4 +134,4 @@ pins the exact versions it builds with.
 
 ## Next
 
-The [API reference](/reference/) covers every contract Jive's packages, CLI, daemon, extension and server agree on.
+The [API reference](/reference/) covers every contract Jive's packages, CLI, daemon and server agree on.

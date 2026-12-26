@@ -4,8 +4,8 @@ description: Connector contracts, the resource types a provider offers, and the 
 ---
 
 A provider is a kind of outside system an organization uses. Its connector supplies resources such as repositories,
-packages or sites. A workflow declares resources by provider and type, and the organization binds those declarations
-to resources of its connectors. The resource-binding implementation is being reviewed; it is not deployed yet.
+packages or sites. Repositories and workflows declare only generic resources in their `package.json`, and the
+organization wires those declarations to installed connectors and accounts.
 
 ## Packages
 
@@ -18,7 +18,7 @@ resource providers are `jive-resource-provider-*` (extending `jive-abstract-reso
 | Provider abstract | jive-abstract-resource-provider | Shared provider DSL, wire validators, contract checks, manifest schema and the `jive-resource-provider` CLI |
 | Resource provider | jive-resource-provider-git-host | Resource types and each type's CRUD contract (extends `jive-abstract-resource-provider`) |
 | Connector abstract | jive-abstract-connector | Connections, grants, credential handling, the Convex component shape and the `jive-connector` CLI |
-| Implementation | jive-connector-github | The Convex component that calls GitHub (extends `jive-abstract-connector`; browser extension page-flow automation was dropped for v1) |
+| Implementation | jive-connector-github | The Convex component that calls GitHub (extends `jive-abstract-connector`; browser extension page-flow automation was dropped for v1 and `jive-sh/extension` is marked for deletion) |
 
 `jive-abstract-resource-provider` supplies the `jive-resource-provider` CLI for scaffolding, building, auditing and
 publishing `jive-resource-provider-<kind>` packages, and `jive-abstract-connector` supplies the `jive-connector` CLI
@@ -64,11 +64,52 @@ organization, and role from a short-lived `organizations:accessToken` signed by 
 compute workers). Each operation checks organization ownership, connection reach, and resource permission before the
 system's code receives the opened credential. Neither a client nor a job receives the connection token.
 
-Every resource type defines create, get, list, update and remove, plus any declared operations. IDs are parsed before
-use; rename destinations and secondary resource arguments require their own grants. A grant can pin the provider's
-immutable resource ID. An implementation that cannot safely honor a pin must refuse that operation.
+Every resource type defines `create`, `get`, `list`, `update`, and `remove`, plus any declared operations—including an
+optional `setup` operation that accepts a reference to another resource. IDs are parsed before use; rename destinations
+and secondary resource arguments require their own grants. A grant can pin the provider's immutable resource ID. An
+implementation that cannot safely honor a pin must refuse that operation.
 
 A pipeline exchanges its OIDC identity with the organization's server (Jive's main server today) for the credential
 its step is permitted to use. Where a provider cannot issue a sufficiently narrow credential, the component performs
 the permitted operation instead. See [Credentials in pipelines](/resources/credentials/), [Connecting an account](/resources/connect/) and
 [Provisioning](/resources/provision/).
+
+## Organization-side resource wiring and `setup`
+
+**Decided** (Alex, 2026-12-26; not yet built):
+
+- **Repositories stay connector- and account-free.** A repository declares only the generic resources it deploys to or
+  uses in its `package.json`—by `<resource-provider>` and resource type, with no connector names, no account IDs, and
+  no CI manifest `selectors`.
+- **Organizations own the wiring.** An organization (`jive-abstract-organization`) declares its repositories and
+  workflows and wires each declared resource to a specific installed connector and account (`<connector>.<id>`),
+  falling back to the organization's default connector for that `<resource-provider>` when no explicit binding is set.
+- **Cross-resource `setup` runs on organization deploy.** A resource type can define a `setup` operation taking another
+  resource reference. When the organization deploys, it runs `setup` on the bound connector for each wired pair. For
+  example, wiring a `package-registry.package` resource to a `git-host.repository` resource calls `setup` on the bound
+  `package-registry` connector during organization deploy—creating the package if missing and registering trusted
+  publishing before package CI runs, rather than during package CI.
+- **Abstracts stay provider-agnostic.** Because the organization handles connector selection and `setup`, package
+  abstracts such as `jive-abstract-library` remain registry-independent and speak only to generic
+  `package-registry.package` resources through `@jive-sh/jive`.
+
+## Organization boundary: current implementation vs target
+
+**Decided** (Alex, 2026-12-26). In the target architecture, `jive-abstract-organization` owns **only** generic wiring
+between installed connectors, workflows, and repositories: mounting connector components, holding organization keys for
+in-process signing, resolving explicit (`<connector>.<id>`) or default `<resource-provider>` bindings, invoking
+resource `setup` operations on organization deploy, and authenticating callers. It holds no provider-specific logic, no
+system-specific routes, and no workflow runtime.
+
+**Current implementation vs target** (`jive-abstract-organization` `0.33.2` at
+[849f121](https://github.com/jive-sh/jive-abstract-organization/tree/849f1210cc678a6a39ec7440db1b00fc2abcf946/app)):
+the following shipped modules are **legacy deviations being removed**, not target architecture:
+
+| Shipped module | What it currently does | Why it is a legacy deviation |
+| --- | --- | --- |
+| [`app/pipeline-sites`](https://github.com/jive-sh/jive-abstract-organization/tree/849f1210cc678a6a39ec7440db1b00fc2abcf946/app/pipeline-sites) | GitHub Pages–specific archive upload, publish, and publication routes (`/ci/pages/*`) | Provider- and system-specific deployment logic baked into the organization abstract |
+| [`app/connectors/npm-provision.ts`](https://github.com/jive-sh/jive-abstract-organization/blob/849f1210cc678a6a39ec7440db1b00fc2abcf946/app/connectors/npm-provision.ts) | npm-specific CI provisioning route (`/ci/package-registry/provision`) | Hardcodes `npm` in the organization abstract and runs package setup during package CI instead of via generic `setup` on organization deploy |
+| [`app/compute`](https://github.com/jive-sh/jive-abstract-organization/tree/849f1210cc678a6a39ec7440db1b00fc2abcf946/app/compute) | Compute/DigitalOcean-specific functions, launcher tables, and worker report routes (`/ci/compute/*`) | Provider-specific compute and launcher logic baked into the organization abstract |
+| `connectorAppEnv` in [`app/connectors/install.ts`](https://github.com/jive-sh/jive-abstract-organization/blob/849f1210cc678a6a39ec7440db1b00fc2abcf946/app/connectors/install.ts#L12-L24) | Hardcoded connector environment variables (`WORKER_REPORT_URL`, `NPM_REGISTRY_URL`, `CONVEX_OAUTH_*`, `JIRA_OAUTH_*`) | Leaks connector-specific environment schemas into `jive-abstract-organization` |
+| [`app/workflows`](https://github.com/jive-sh/jive-abstract-organization/tree/849f1210cc678a6a39ec7440db1b00fc2abcf946/app/workflows), [`app/comments`](https://github.com/jive-sh/jive-abstract-organization/tree/849f1210cc678a6a39ec7440db1b00fc2abcf946/app/comments), [`app/worker-access`](https://github.com/jive-sh/jive-abstract-organization/tree/849f1210cc678a6a39ec7440db1b00fc2abcf946/app/worker-access) | Workflow execution runtime, proposals, spending/admission controls, diagram comments, and worker-token/access APIs | Workflow runtime and UI concerns belong outside `jive-abstract-organization`'s generic wiring boundary |
+| [`app/dependencies`](https://github.com/jive-sh/jive-abstract-organization/tree/849f1210cc678a6a39ec7440db1b00fc2abcf946/app/dependencies) | In-org GitHub commit and lockfile-preparation machinery (`dependencies:add`) | Self-mutating repository dependency automation does not belong in the organization wiring abstract |
