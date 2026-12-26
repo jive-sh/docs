@@ -60,6 +60,20 @@ the passkey grants the program its session
 ([approvalDevices.ts](https://github.com/jive-sh/server/blob/371b2dadf7ba5898fe86bb914c490075f4589bd3/convex/approvalDevices.ts#L9-L21)).
 Not yet tested on a real phone.
 
+## Native passkey provider readiness
+
+**Decided / rolling out** (`jive-sh/app` `0.11.0+`, `@jive-sh/server`). For v1 connector passkey setup
+([Organization passkey setup](/resources/connect/#organization-passkey-setup-v1)), the Jive app acts as a native OS
+Passkey Provider (Android 14+ `CredentialProviderService`, iOS 17+ and macOS 14+ `ASCredentialProviderViewController`).
+
+- On native devices, the app queries the OS passkey provider state live
+  (`CredentialManager.isEnabledCredentialProviderService` on Android; `ASCredentialIdentityStore` on Apple platforms)
+  and gates the connector's 2FA deep link behind a blocking Step 1 Settings button until Jive is enabled.
+- Each native session reports `passkeyProviderEnabled` to `@jive-sh/server`.
+- Desktop and mobile web sessions (`jive.sh`) subscribe reactively to whether at least one of the user's devices has
+  Jive enabled, enabling same-device or cross-device WebAuthn QR passkey registration without localhost probes,
+  Universal Link hacks, or a browser extension.
+
 ## Signing a pipeline in
 
 **Built**
