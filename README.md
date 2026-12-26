@@ -15,6 +15,9 @@ and whose `jive:cicd:deploy` publishes `dist/` to the `gh-pages` branch and wait
 settings are the `jive` block in `package.json`; `bun run dev:schema` keeps `package.schema.json` current so an editor
 checks that block.
 
-The repository has no `.github/workflows/pipeline.yml` yet, so nothing runs those hooks on a push: the deploy needs
-`contents: write` and `pages: write`, which Jive's shared deploy job does not pass on today (see the abstract's
-README, "The deploy job's permissions").
+`.github/workflows/pipeline.yml` runs Jive's shared reusable pipeline (`contents: read`, `id-token: write`) on every
+push and pull request. On `main`, `jive:cicd:deploy` exchanges its GitHub Actions OIDC token with the `jive-sh`
+organization server through `/ci/connectors/discover`, `/ci/connectors/issue` (`static-site-host.site` `"publish"`),
+and `/ci/connectors/call` (`sites.publication`), receives an ephemeral single-repository Ed25519 SSH deploy key
+(10-minute TTL, scheduled automatic revocation), pushes `dist/` directly to `gh-pages`, and waits for GitHub Pages to
+serve the commit with no repository deploy secrets.

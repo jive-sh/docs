@@ -69,10 +69,29 @@ optional `setup` operation that accepts a reference to another resource. IDs are
 and secondary resource arguments require their own grants. A grant can pin the provider's immutable resource ID. An
 implementation that cannot safely honor a pin must refuse that operation.
 
-A pipeline exchanges its OIDC identity with the organization's server (Jive's main server today) for the credential
-its step is permitted to use. Where a provider cannot issue a sufficiently narrow credential, the component performs
-the permitted operation instead. See [Credentials in pipelines](/resources/credentials/), [Connecting an account](/resources/connect/) and
-[Provisioning](/resources/provision/).
+A pipeline exchanges its OIDC identity with the organization's server (or Jive's main server for legacy npm paths) for
+the credential its step is permitted to use. Where a provider cannot issue a sufficiently narrow credential, the
+component performs the permitted operation instead. See [Credentials in pipelines](/resources/credentials/),
+[Connecting an account](/resources/connect/) and [Provisioning](/resources/provision/).
+
+### Static site publishing (GitHub Pages)
+
+**Built** (`jive-connector-github` `0.9.0+`, `jive-abstract-app-github-pages` `0.5.0+`, and
+`jive-abstract-organization` `0.48.0+`). Static sites extending `jive-abstract-app-github-pages` publish directly to
+their `gh-pages` branch through the organization server's generic connector CI routes, with no Convex `_storage`
+archive uploads and no Pages-specific routes in `jive-abstract-organization`:
+
+1. The deploy job requests a GitHub Actions OIDC token for the organization server (audience
+   `jive-organization:<organization>`) and calls `POST /ci/connectors/discover` to resolve the organization's
+   `static-site-host.site` connection.
+2. The deploy job calls `POST /ci/connectors/issue` for the `static-site-host.site` `"publish"` grant on its
+   repository. `jive-connector-github` (`0.9.0+`) verifies the grant, generates an ephemeral single-repository Ed25519
+   SSH deploy key with a 10-minute TTL and scheduled automatic revocation, registers the key on that single GitHub
+   repository, and returns `GITHUB_PAGES_DEPLOY_KEY`, `GITHUB_PAGES_REPOSITORY`, `GITHUB_PAGES_BRANCH`, and
+   `expiresAt`.
+3. `jive-abstract-app-github-pages` (`0.5.0+`) writes the key to a `0600` file inside a temporary directory (removed
+   on exit), pushes one commit containing the built site directly to `gh-pages` over SSH with pinned GitHub host keys,
+   and polls `POST /ci/connectors/call` (`sites.publication`) until GitHub Pages serves the pushed commit.
 
 ## Organization-side resource wiring and `setup`
 
@@ -101,15 +120,18 @@ in-process signing, resolving explicit (`<connector>.<id>`) or default `<resourc
 resource `setup` operations on organization deploy, and authenticating callers. It holds no provider-specific logic, no
 system-specific routes, and no workflow runtime.
 
-**Current implementation vs target** (`jive-abstract-organization` `0.33.2` at
-[849f121](https://github.com/jive-sh/jive-abstract-organization/tree/849f1210cc678a6a39ec7440db1b00fc2abcf946/app)):
-the following shipped modules are **legacy deviations being removed**, not target architecture:
+**Current implementation vs target** (`jive-abstract-organization` `0.48.0` at
+[e59d0a2](https://github.com/jive-sh/jive-abstract-organization/tree/e59d0a2c0ffa87e205a9359038b17303a06c6576/app)):
+the legacy `app/pipeline-sites` module and `/ci/pages/*` routes were removed in `0.48.0`
+([jive-sh/jive-abstract-organization#12](https://github.com/jive-sh/jive-abstract-organization/issues/12)), replaced by
+the generic connector CI routes (`/ci/connectors/discover`, `/ci/connectors/issue`, and `/ci/connectors/call`) and
+direct SSH branch pushes in `jive-abstract-app-github-pages` `0.5.0+` with `jive-connector-github` `0.9.0+`. The
+following shipped modules remain **legacy deviations being removed**, not target architecture:
 
 | Shipped module | What it currently does | Why it is a legacy deviation |
 | --- | --- | --- |
-| [`app/pipeline-sites`](https://github.com/jive-sh/jive-abstract-organization/tree/849f1210cc678a6a39ec7440db1b00fc2abcf946/app/pipeline-sites) | GitHub Pages–specific archive upload, publish, and publication routes (`/ci/pages/*`) | Provider- and system-specific deployment logic baked into the organization abstract |
-| [`app/connectors/npm-provision.ts`](https://github.com/jive-sh/jive-abstract-organization/blob/849f1210cc678a6a39ec7440db1b00fc2abcf946/app/connectors/npm-provision.ts) | npm-specific CI provisioning route (`/ci/package-registry/provision`) | Hardcodes `npm` in the organization abstract and runs package setup during package CI instead of via generic `setup` on organization deploy |
-| [`app/compute`](https://github.com/jive-sh/jive-abstract-organization/tree/849f1210cc678a6a39ec7440db1b00fc2abcf946/app/compute) | Compute/DigitalOcean-specific functions, launcher tables, and worker report routes (`/ci/compute/*`) | Provider-specific compute and launcher logic baked into the organization abstract |
-| `connectorAppEnv` in [`app/connectors/install.ts`](https://github.com/jive-sh/jive-abstract-organization/blob/849f1210cc678a6a39ec7440db1b00fc2abcf946/app/connectors/install.ts#L12-L24) | Hardcoded connector environment variables (`WORKER_REPORT_URL`, `NPM_REGISTRY_URL`, `CONVEX_OAUTH_*`, `JIRA_OAUTH_*`) | Leaks connector-specific environment schemas into `jive-abstract-organization` |
-| [`app/workflows`](https://github.com/jive-sh/jive-abstract-organization/tree/849f1210cc678a6a39ec7440db1b00fc2abcf946/app/workflows), [`app/comments`](https://github.com/jive-sh/jive-abstract-organization/tree/849f1210cc678a6a39ec7440db1b00fc2abcf946/app/comments), [`app/worker-access`](https://github.com/jive-sh/jive-abstract-organization/tree/849f1210cc678a6a39ec7440db1b00fc2abcf946/app/worker-access) | Workflow execution runtime, proposals, spending/admission controls, diagram comments, and worker-token/access APIs | Workflow runtime and UI concerns belong outside `jive-abstract-organization`'s generic wiring boundary |
-| [`app/dependencies`](https://github.com/jive-sh/jive-abstract-organization/tree/849f1210cc678a6a39ec7440db1b00fc2abcf946/app/dependencies) | In-org GitHub commit and lockfile-preparation machinery (`dependencies:add`) | Self-mutating repository dependency automation does not belong in the organization wiring abstract |
+| [`app/connectors/npm-provision.ts`](https://github.com/jive-sh/jive-abstract-organization/blob/e59d0a2c0ffa87e205a9359038b17303a06c6576/app/connectors/npm-provision.ts) | npm-specific CI provisioning route (`/ci/package-registry/provision`) | Hardcodes `npm` in the organization abstract and runs package setup during package CI instead of via generic `setup` on organization deploy |
+| [`app/compute`](https://github.com/jive-sh/jive-abstract-organization/tree/e59d0a2c0ffa87e205a9359038b17303a06c6576/app/compute) | Compute/DigitalOcean-specific functions, launcher tables, and worker report routes (`/ci/compute/*`) | Provider-specific compute and launcher logic baked into the organization abstract |
+| `connectorAppEnv` in [`app/connectors/install.ts`](https://github.com/jive-sh/jive-abstract-organization/blob/e59d0a2c0ffa87e205a9359038b17303a06c6576/app/connectors/install.ts#L13-L26) | Hardcoded connector environment variables (`WORKER_REPORT_URL`, `NPM_REGISTRY_URL`, `CONVEX_OAUTH_*`, `JIRA_OAUTH_*`) | Leaks connector-specific environment schemas into `jive-abstract-organization` |
+| [`app/workflows`](https://github.com/jive-sh/jive-abstract-organization/tree/e59d0a2c0ffa87e205a9359038b17303a06c6576/app/workflows), [`app/comments`](https://github.com/jive-sh/jive-abstract-organization/tree/e59d0a2c0ffa87e205a9359038b17303a06c6576/app/comments), [`app/worker-access`](https://github.com/jive-sh/jive-abstract-organization/tree/e59d0a2c0ffa87e205a9359038b17303a06c6576/app/worker-access) | Workflow execution runtime, proposals, spending/admission controls, diagram comments, and worker-token/access APIs | Workflow runtime and UI concerns belong outside `jive-abstract-organization`'s generic wiring boundary |
+| [`app/dependencies`](https://github.com/jive-sh/jive-abstract-organization/tree/e59d0a2c0ffa87e205a9359038b17303a06c6576/app/dependencies) | In-org GitHub commit and lockfile-preparation machinery (`dependencies:add`) | Self-mutating repository dependency automation does not belong in the organization wiring abstract |

@@ -92,6 +92,25 @@ There are two npm credential paths during the transition to organization-owned c
   secret; npm plans to remove direct publishing with 2FA-bypassing tokens in January 2027
   ([about access tokens](https://docs.npmjs.com/about-access-tokens#direct-publishing-is-being-deprecated)).
 
+## GitHub Pages
+
+**Built** (`jive-connector-github` `0.9.0+`, `jive-abstract-app-github-pages` `0.5.0+`, and
+`jive-abstract-organization` `0.48.0+`). Static site repositories keep no `GH_PAGES_DEPLOY_TOKEN` or other long-lived
+deploy secret, and the shared pipeline stays at `contents: read` and `id-token: write`.
+
+During `jive:cicd:deploy`, `jive-abstract-app-github-pages` exchanges its GitHub Actions OIDC token (audience
+`jive-organization:<organization>`) with the organization's own Convex server through generic connector CI routes:
+
+1. `POST /ci/connectors/discover` resolves the organization's `static-site-host.site` connection.
+2. `POST /ci/connectors/issue` requests a `static-site-host.site` `"publish"` credential for the verified repository.
+   `jive-connector-github` mints an ephemeral single-repository Ed25519 SSH deploy key with a 10-minute TTL and
+   scheduled automatic revocation, registers it on that repository, and returns `GITHUB_PAGES_DEPLOY_KEY`,
+   `GITHUB_PAGES_REPOSITORY`, `GITHUB_PAGES_BRANCH`, and `expiresAt`.
+3. `jive-abstract-app-github-pages` pushes the built site directly to `gh-pages` over SSH and polls
+   `POST /ci/connectors/call` (`sites.publication`) until GitHub Pages serves the pushed commit. No Convex `_storage`
+   archive upload and no Pages-specific routes in `jive-abstract-organization` are used
+   ([Static site publishing](/resources/providers/#static-site-publishing-github-pages)).
+
 ## Next connectors
 
 **Proposed**, not built. Each is one module implementing the `Connector` interface Jive's main server has today
@@ -103,4 +122,3 @@ go with the connectors, into the organization's own server. The pipeline needs n
 | --- | --- | --- |
 | Cloudflare | `CLOUDFLARE_API_TOKEN` | The one-hour OAuth access token kept as a repository secret of `jive-sh/skill-sync-service`; the organization's server would refresh it ([Connecting an account](/resources/connect/)) |
 | Expo | `EXPO_TOKEN` | The Expo token in each app repository |
-| GitHub | `GH_PAGES_DEPLOY_TOKEN` | The token a GitHub Pages site's repository keeps so its deploy can push `gh-pages`, which the shared pipeline's `contents: read` can't |
