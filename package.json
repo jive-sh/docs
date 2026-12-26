@@ -49,6 +49,6 @@
     }
   },
   "devDependencies": {
-    "jive-abstract-app-github-pages": "^0.3.0"
+    "jive-abstract-app-github-pages": "^0.4.1"
   }
 }

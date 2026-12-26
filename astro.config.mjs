@@ -1,34 +1,34 @@
 // @ts-check
-import { defineConfig } from 'astro/config';
-import starlight from '@astrojs/starlight';
-import mermaid from 'astro-mermaid';
+import { defineConfig } from "astro/config";
+import starlight from "@astrojs/starlight";
+import mermaid from "astro-mermaid";
 
 export default defineConfig({
-	site: 'https://docs.jive.sh',
-	integrations: [
-		mermaid(),
-		starlight({
-			title: 'Jive',
-			logo: { light: './src/assets/jive-mark-light.svg', dark: './src/assets/jive-mark-dark.svg' },
-			social: [{ icon: 'github', label: 'GitHub', href: 'https://github.com/jive-sh' }],
-			sidebar: [
-				{ label: 'Start here', items: ['introduction'] },
-				{ label: 'API reference', slug: 'reference' },
-				{
-					label: 'Packages',
-					items: ['packages/names', 'packages/index-api', 'packages/abstracts', 'packages/cicd'],
-				},
-				{
-					label: 'Resources',
-					items: ['resources/providers', 'resources/connect', 'resources/provision', 'resources/credentials'],
-				},
-				{
-					label: 'Server',
-					items: ['server/sessions', 'server/functions'],
-				},
-				{ label: 'Workflows', slug: 'workflows' },
-				{ label: 'CLI', slug: 'cli' },
-			],
-		}),
-	],
+  site: "https://docs.jive.sh",
+  integrations: [
+    mermaid(),
+    starlight({
+      title: "Jive",
+      logo: { light: "./src/assets/jive-mark-light.svg", dark: "./src/assets/jive-mark-dark.svg" },
+      social: [{ icon: "github", label: "GitHub", href: "https://github.com/jive-sh" }],
+      sidebar: [
+        { label: "Start here", items: ["introduction"] },
+        { label: "API reference", slug: "reference" },
+        {
+          label: "Packages",
+          items: ["packages/names", "packages/index-api", "packages/abstracts", "packages/cicd"],
+        },
+        {
+          label: "Resources",
+          items: ["resources/providers", "resources/connect", "resources/provision", "resources/credentials"],
+        },
+        {
+          label: "Server",
+          items: ["server/sessions", "server/functions"],
+        },
+        { label: "Workflows", slug: "workflows" },
+        { label: "CLI", slug: "cli" },
+      ],
+    }),
+  ],
 });
