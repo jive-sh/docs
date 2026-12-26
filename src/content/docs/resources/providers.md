@@ -38,7 +38,7 @@ for connector implementations.
 | observability | metric, monitor, log | jive-connector-maple |
 | object-store | bucket | jive-connector-cloudflare |
 | classifier | classifier | jive-connector-typesafe |
-| skill-files | library | jive-connector-skill-sync |
+| skill-files | library | No connector offered yet |
 
 The resource providers above extend `jive-abstract-resource-provider` and are published under the current
 `jive-resource-provider-<kind>` names alongside `jive-connector-<system>` connector implementations (migration tracked in
