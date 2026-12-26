@@ -107,8 +107,9 @@ them are available via cli”.</p>
 </table>
 <div class="sl-heading-wrapper level-h2"><h2 id="signing-a-program-in-with-a-passkey">Signing a program in with a passkey</h2><a class="sl-anchor-link" href="#signing-a-program-in-with-a-passkey"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Signing a program in with a passkey”</span></a></div>
 <p><strong>Built</strong> (jive 0.13, <code dir="auto">@jive-sh/server</code> 0.13). On a person’s machine only <code dir="auto">jive-daemon</code> signs in. <code dir="auto">jive login</code>, any
-<code dir="auto">jive</code> command that needs a session, the Jive browser extension, and any program that runs one of them ask the daemon
-on its socket, so programs asking at the same time share one request and the person gets one prompt.</p>
+<code dir="auto">jive</code> command that needs a session, and any program that runs one of them ask the daemon on its socket, so programs
+asking at the same time share one request and the person gets one prompt. <em>(Browser extension automation was dropped
+for v1 and <code dir="auto">jive-sh/extension</code> is marked for deletion.)</em></p>
 <ol>
 <li>The daemon reads which program asked from the socket’s peer process and its parents. It keeps only program names
 (<a href="https://github.com/jive-sh/jive/blob/b3a76b58034bcaf158ff1ea4284ed2fd57dc1f75/src/modules/caller-chain/program-names.ts#L1-L28">caller-chain</a>), never command lines.</li>

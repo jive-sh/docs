@@ -103,6 +103,15 @@ generated schema offers exactly the package’s other files and folders, and the
 reserved or doesn’t exist. Built in <code dir="auto">jive-abstract-library</code> 0.16.0.</li>
 <li><code dir="auto">$schema</code> points at <code dir="auto">./package.schema.json</code>. That file is gitignored: <code dir="auto">jive-library dev</code>, the dev server,
 regenerates it on every change to <code dir="auto">src/</code> or <code dir="auto">package.json</code>.</li>
+<li><strong>Generic resource declarations and abstract boundaries (Decided, 2026-12-26):</strong> Repositories declare only the
+generic resources they deploy to or use in <code dir="auto">package.json</code> (no connector names, no account IDs, and no CI manifest
+<code dir="auto">selectors</code>). Package abstracts such as <code dir="auto">jive-abstract-library</code> stay completely registry-independent, speaking only
+to <code dir="auto">package-registry.package</code> through <code dir="auto">@jive-sh/jive</code>, while the organization (<code dir="auto">jive-abstract-organization</code>) wires
+declared resources to installed connectors/accounts (<code dir="auto">&lt;connector&gt;.&lt;id&gt;</code>, falling back to the organization’s default
+connector for that <code dir="auto">&lt;resource-provider&gt;</code>) and runs cross-resource <code dir="auto">setup</code> operations at organization deploy time.
+<code dir="auto">jive-abstract-organization</code> itself owns only generic wiring between connectors, workflows, and repositories;
+provider-specific routes and workflow runtime modules currently shipped in it are legacy deviations being removed
+(<a href="/resources/providers/#organization-boundary-current-implementation-vs-target">Organization boundary</a>).</li>
 </ul>
 <div class="sl-heading-wrapper level-h2"><h2 id="3-the-folders-under-src">3. The folders under <code dir="auto">src</code></h2><a class="sl-anchor-link" href="#3-the-folders-under-src"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “3. The folders under src”</span></a></div>
 <p>Each abstract says what each folder under <code dir="auto">src</code> means. Packages expose what they implement through these folders,
@@ -156,7 +165,7 @@ never through hand-written <code dir="auto">exports</code>.</p>
 <tr>
 <td></td>
 <td><code dir="auto">src/connect/</code></td>
-<td>Browser extension page-flow automation was dropped for v1 (<a href="https://github.com/jive-sh/jive-abstract-connector/issues/3">jive-sh/jive-abstract-connector#3</a>, <a href="https://github.com/jive-sh/extension/issues/1">jive-sh/extension#1</a>); v1 uses deep links + native OS Passkey Provider (<a href="/resources/connect/#organization-passkey-setup-v1">Connecting an account</a>)</td>
+<td>Browser extension page-flow automation was dropped for v1 and <code dir="auto">jive-sh/extension</code> is marked for deletion (<a href="https://github.com/jive-sh/jive-abstract-connector/issues/3">jive-sh/jive-abstract-connector#3</a>, <a href="https://github.com/jive-sh/extension/issues/1">jive-sh/extension#1</a>); v1 uses deep links + native OS Passkey Provider (<a href="/resources/connect/#organization-passkey-setup-v1">Connecting an account</a>)</td>
 <td>Dropped for v1</td>
 </tr>
 </tbody>

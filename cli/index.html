@@ -125,7 +125,7 @@ scheduled task on Windows).</p>
 <tr>
 <td><code dir="auto">jive provision &lt;kind&gt; &lt;name&gt;</code></td>
 <td>Makes sure a resource exists (<a href="/resources/provision/">Provisioning</a>). In a deploy job, with the pipeline session from <code dir="auto">jive login --cicd</code>; anywhere else as you, through <code dir="auto">jive-daemon</code>, for the pipeline <code dir="auto">--repository</code> and <code dir="auto">--environment</code> name</td>
-<td>Built; decided as <code dir="auto">&lt;provider kind&gt; &lt;resource type&gt; &lt;name&gt;</code></td>
+<td>Built; target cross-resource <code dir="auto">setup</code> moves to organization deploy (2026-12-26)</td>
 </tr>
 <tr>
 <td><code dir="auto">jive daemons</code></td>
@@ -203,7 +203,7 @@ in a dependent puts the registry copies back; run <code dir="auto">jive init</co
 <tbody>
 <tr>
 <td><code dir="auto">jive-daemon</code></td>
-<td>The daemon, started at login. It serves the SSH agent protocol on <code dir="auto">~/.jive/signing-agent.sock</code>, holding no key: it sends each signing request to <code dir="auto">ssh:sign</code> on the server. On <code dir="auto">~/.jive/jive-daemon.sock</code> it answers who is signed in, for <code dir="auto">jive whoami</code>, <code dir="auto">jive-ssh</code>, <code dir="auto">jive-ssh-sign</code> and the Jive browser extension</td>
+<td>The daemon, started at login. It serves the SSH agent protocol on <code dir="auto">~/.jive/signing-agent.sock</code>, holding no key: it sends each signing request to <code dir="auto">ssh:sign</code> on the server. On <code dir="auto">~/.jive/jive-daemon.sock</code> it answers who is signed in, for <code dir="auto">jive whoami</code>, <code dir="auto">jive-ssh</code>, and <code dir="auto">jive-ssh-sign</code></td>
 <td>Built</td>
 </tr>
 <tr>
@@ -218,8 +218,8 @@ in a dependent puts the registry copies back; run <code dir="auto">jive init</co
 </tr>
 <tr>
 <td><code dir="auto">jive-native-host</code></td>
-<td>What Chrome starts for the Jive browser extension; it relays the extension’s messages to <code dir="auto">jive-daemon</code> (<a href="/resources/connect/">Connecting an account</a>)</td>
-<td>Built</td>
+<td>Legacy Chrome native-messaging host that relayed messages from <code dir="auto">jive-sh/extension</code> to <code dir="auto">jive-daemon</code>; browser extension automation was dropped for v1 and <code dir="auto">jive-sh/extension</code> is marked for deletion (<a href="/resources/connect/#browser-extension-dropped-for-v1-marked-for-deletion">Connecting an account</a>)</td>
+<td>Built (legacy)</td>
 </tr>
 <tr>
 <td><code dir="auto">jive-ssh-keygen</code></td>

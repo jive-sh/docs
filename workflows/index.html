@@ -144,14 +144,22 @@ export, a step drawn as the wrong element, an end state with nowhere to go) and 
 line. It then writes the workflow as a call of <code dir="auto">@jive-sh/workflow-platform</code>’s <code dir="auto">Workflow.make</code>. A workflow package’s
 deploy only publishes it as a library (Alex, 2026-11-28: “the deploy of a workflow just publishes a library”).</p>
 <div class="sl-heading-wrapper level-h2"><h2 id="what-a-workflow-runs-in">What a workflow runs in</h2><a class="sl-anchor-link" href="#what-a-workflow-runs-in"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “What a workflow runs in”</span></a></div>
-<p><strong>Built as libraries.</strong> Two layers
-(<a href="https://github.com/jive-sh/jive-abstract-organization/blob/4e7d5b70413aca8421b23eabf699884b416826ff/README.md#what-it-provides">README</a>):
-a workflow’s engine is a Convex component (<code dir="auto">@jive-sh/workflow-platform</code>), and an organization is the Convex app that
-installs one component for each workflow it runs, binds the resources they declare to its own connections, gives their
-steps to its workers and supplies the implementations its workflows use, such as saving files and running agents.
+<p><strong>Current implementation vs target:</strong></p>
+<ul>
+<li><strong>Decided (Alex, 2026-12-26) target:</strong> <code dir="auto">jive-abstract-organization</code> owns only generic wiring between installed
+connectors, workflows, and repositories—wiring declared resources to <code dir="auto">&lt;connector&gt;.&lt;id&gt;</code> (falling back to the
+organization’s default connector for <code dir="auto">&lt;resource-provider&gt;</code>) and running resource <code dir="auto">setup</code> operations at organization
+deploy time (<a href="/resources/providers/#organization-boundary-current-implementation-vs-target">Organization boundary</a>).</li>
+<li><strong>Built today (legacy deviations being removed):</strong> two layers
+(<a href="https://github.com/jive-sh/jive-abstract-organization/blob/849f1210cc678a6a39ec7440db1b00fc2abcf946/README.md#what-it-provides">README</a>):
+a workflow’s engine is a Convex component (<code dir="auto">@jive-sh/workflow-platform</code>), and <code dir="auto">jive-abstract-organization</code> currently
+bundles workflow execution runtime, workflow comments, compute launching, and worker-access modules (<code dir="auto">app/workflows</code>,
+<code dir="auto">app/comments</code>, <code dir="auto">app/compute</code>, <code dir="auto">app/worker-access</code>) inside the organization Convex app. Those workflow runtime,
+comment, compute, and worker-access modules are legacy deviations being removed from <code dir="auto">jive-abstract-organization</code>.
 Nothing hands a task from one workflow to another, so a task that reaches a sub-workflow step fails there. Jive’s
 own organization installs no workflow yet
-(<a href="https://github.com/jive-sh/jive-sh-organization/blob/c3c840f5d32b8e878a51fca036b40d32b2dfe8f5/src/convex/installed.ts">installed.ts</a>).</p>
+(<a href="https://github.com/jive-sh/jive-sh-organization/blob/c3c840f5d32b8e878a51fca036b40d32b2dfe8f5/src/convex/installed.ts">installed.ts</a>).</li>
+</ul>
 <div class="sl-heading-wrapper level-h2"><h2 id="seeing-a-workflow">Seeing a workflow</h2><a class="sl-anchor-link" href="#seeing-a-workflow"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Seeing a workflow”</span></a></div>
 <p><strong>Built</strong> (<code dir="auto">@jive-sh/workflow-platform</code> 1.2.0,
 <a href="https://unpkg.com/@jive-sh/workflow-platform@1.4.9/dashboard/README.md">dashboard README</a>). <code dir="auto">mountWorkflowView</code> draws
