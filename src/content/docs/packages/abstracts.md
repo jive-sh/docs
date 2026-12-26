@@ -62,8 +62,8 @@ never through hand-written `exports`.
 | | `src/entrypoints/<command>.ts` | One command on the installer's PATH, named after the file | Built ([constants.ts](https://github.com/jive-sh/jive-abstract-library/blob/94e609ce9c2c34a4a7d9ab9f7193fe25708d771c/src/internal/common/constants.ts#L4-L5)) |
 | | `src/daemons/<name>.ts` | A daemon started at login, which `jive.library.daemons` must list | Built |
 | `jive-abstract-connector` | `src/component/` | The Convex component: `convex.config.ts`, `schema.ts` and its functions | Built |
-| A provider abstract (`jive-abstract-resource-provider-package-registry`) | `src/component/<resource type>.ts` | One module per resource type the provider defines | Proposed |
-| | `src/connect/` | The provider's frontend code that walks a person through the outside system's screens to produce a credential ([Connecting an account](/resources/connect/)) | Proposed |
+| A provider abstract (`jive-abstract-resource-provider-package-registry`) | `src/component/<resource type>.ts` | One module per resource type the provider defines | Built |
+| | `src/connect/` | Browser extension page-flow automation was dropped for v1 ([jive-sh/jive-abstract-connector#3](https://github.com/jive-sh/jive-abstract-connector/issues/3), [jive-sh/extension#1](https://github.com/jive-sh/extension/issues/1)); v1 uses deep links + native OS Passkey Provider ([Connecting an account](/resources/connect/#organization-passkey-setup-v1)) | Dropped for v1 |
 
 ## 4. The shared tsconfig
 

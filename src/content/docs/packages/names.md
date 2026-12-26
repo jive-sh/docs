@@ -19,6 +19,10 @@ Everything after the prefix is the package's own name. Jive reads nothing more f
 `jive-abstract-app-github-pages` are two abstractions, and neither is a kind of some `jive-abstract-app`. What a
 package extends is its dependency on that abstraction, in its `package.json`.
 
+The 14 legacy pre-rename `jive-connector-<kind>-<vendor>` and `jive-abstract-connector-<kind>` packages are retired and
+have zero active code dependents (3 legacy GitHub repositories deleted); npm unpublish is tracked in
+[jive-sh/jive-abstract-connector#1](https://github.com/jive-sh/jive-abstract-connector/issues/1).
+
 ## How the CLI finds packages by name
 
 - `jive create <kind words…>` makes a package from the abstraction named `jive-abstract-` followed by the words joined

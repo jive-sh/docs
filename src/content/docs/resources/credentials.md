@@ -63,24 +63,26 @@ every other repository.
 
 ## npm
 
-The npm connector hands over the organization's stored npm token. jive-sh's token is the one `@jive-sh/server`'s own
-pipeline publishes with. Each deploy of the server stores it from that pipeline's `NPM_TOKEN` secret. So replacing that
-one secret, then deploying, replaces the token every jive-sh pipeline gets.
+There are two npm credential paths during the transition to organization-owned connectors:
 
-The connector doesn't mint a token per job. npm creates a token only with the account's password and a one-time
-password, and refuses a token that bypasses 2FA
-([createToken](https://api-docs.npmjs.com/#tag/Tokens/operation/createToken)). npm's trusted publishing would mint a
-publish-only token per job, but it doesn't fit yet:
-- a trusted publisher can be added only to a package that already exists;
-- adding one needs a one-time password;
-- npm matches the repository's own `pipeline.yml`, not the shared pipeline
-  ([trusted publishers](https://docs.npmjs.com/trusted-publishers#troubleshooting)).
-
-So the stored token's packages and expiry are whatever it was created with, up to 90 days for a read-write token.
-Once Jive can answer npm's second factor, the connector mints each job a one-day token for its repository's packages.
-npm plans to remove direct publishing with a token that bypasses 2FA in January 2027
-([about access tokens](https://docs.npmjs.com/about-access-tokens#direct-publishing-is-being-deprecated)), which needs
-the same work.
+- **Organization server path (`jive-connector-npm` 0.3.0+ on `jive-abstract-organization` 0.33.0+).** Each organization
+  installs `jive-connector-npm` on its own Convex server and registers its organization P-256 passkey (`keys:*`) on
+  npm's 2FA settings page using the v1 deep-link and Jive app OS Passkey Provider flow
+  ([Organization passkey setup](/resources/connect/#organization-passkey-setup-v1)). On deploy,
+  `connectors:configurePasskeySigners` wires an internal Convex `FunctionHandle` (`keys:signPasskeyInternal`) into the
+  npm connector so guarded npm writes sign WebAuthn 2FA challenges in-process without an HTTP loopback. For publishing,
+  a verified deploy job exchanges its GitHub Actions ID token (audience `npm:registry.npmjs.org`) through
+  `connection.issue` for a short-lived, per-package `NPM_TOKEN` via npm trusted publishing. Central-server org passkey
+  endpoints (`signingPasskey`, `accountKeys.orgKeychain`, `POST /org-passkey/npm`) are retired
+  ([jive-sh/server#7](https://github.com/jive-sh/server/pull/7)), and the manual "Approve on npm" / 5-minute 2FA skip UI
+  is retired ([jive-sh/app#13](https://github.com/jive-sh/app/pull/13)). Live provider-side verification of the
+  organization's `credentialId` on npm and Cloudflare challenge verification are tracked in
+  [jive-sh/jive-connector-npm#5](https://github.com/jive-sh/jive-connector-npm/issues/5).
+- **Legacy central-server path (`connectorCredentials:issue` on `@jive-sh/server`).** For repositories not yet migrated
+  to organization-server trusted publishing, `@jive-sh/server` still hands over the organization's stored `NPM_TOKEN`
+  to qualifying deploy jobs on `main`. For `jive-sh`, that token comes from `@jive-sh/server`'s own `NPM_TOKEN` deploy
+  secret; npm plans to remove direct publishing with 2FA-bypassing tokens in January 2027
+  ([about access tokens](https://docs.npmjs.com/about-access-tokens#direct-publishing-is-being-deprecated)).
 
 ## Next connectors
 

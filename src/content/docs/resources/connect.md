@@ -95,74 +95,67 @@ connector components into all org's servers ahead of time to make things snappy 
 
 ### What runs differently today
 
-- **The connectors are still installed in Jive's main server**
-  ([convex.config.ts](https://github.com/jive-sh/server/blob/f579dd30b7d4d28bba4fe41ed94eac0a0d74f810/convex/convex.config.ts#L45-L47),
-  DigitalOcean's among them), and its own HTTP route takes the OAuth callback
-  ([http.ts](https://github.com/jive-sh/server/blob/f579dd30b7d4d28bba4fe41ed94eac0a0d74f810/convex/http.ts#L93-L100)).
-  So Jive's main server plays the organization's server's part in the diagram: it starts the sign-in, keeps the
-  one-time secret and state, swaps the code and seals the tokens.
-- **Committing the dependency to the organization's repository isn't built.** The connectors an organization can
-  connect are the ones Jive's main server installs.
-- **Connector details aren't built.** Jive's main server doesn't yet serve an uninstalled connector's identity from
-  its npm package. Planned.
+- **Organization servers run connectors and `dependencies:add` (`jive-abstract-organization` 0.33.0+).** An organization
+  server installs its connectors as npm dependencies, commits new connectors to its own repository through
+  `dependencies:add`, runs connector device sign-in directly on its own Convex deployment (`startSignIn` / `pollSignIn`),
+  and stores the organization's P-256 passkeys and Ed25519 SSH key (`keys:*`).
+- **Jive's main server still keeps legacy connector mounts during transition**
+  ([convex.config.ts](https://github.com/jive-sh/server/blob/a7c86e98242c6b05c1c0b8a44495a7e195ed581f/convex/convex.config.ts)) for older provisioning and
+  credential paths, migrated to the current `jive-connector-<system>` packages. Central-server organization passkey
+  APIs (`signingPasskey`, `accountKeys.orgKeychain`, and `POST /org-passkey/npm`) have been retired
+  ([jive-sh/server#7](https://github.com/jive-sh/server/pull/7)).
+- **Connector details from the package index aren't built.** Jive's main server doesn't yet serve an uninstalled
+  connector's identity metadata from its npm package. Planned.
 
-## Connecting from the CLI, through the extension
+## Organization passkey setup (v1)
 
-**Decided** (Alex, 2026-11-04): "The frontend code gets invoked by some jive extension to navigate someone to the right
-screens in order to generate the credential blob, then the credential blob is handed from that code to the extension
-which hands it to the daemon which hands it to jive. This implies jive has some connect API as well as an accompanying
-CLI command." Not built. Since the 2026-12-02 design, the credential goes to the organization's own server, as in the
-app's flow above.
+**Built** (`jive-abstract-organization` 0.33.0+, `jive-connector-npm` 0.3.0+, `jive-sh/app` 0.11.0+). When an outside
+system such as npm guards sensitive writes behind WebAuthn two-factor authentication, the organization owns its own
+signing passkey and registers it on the provider once.
 
-```mermaid
-sequenceDiagram
-  participant CLI as jive connect
-  participant D as Jive daemon
-  participant X as Jive extension
-  participant F as provider's frontend code
-  participant S as organization's server
-  participant C as provider's Convex component
-  CLI->>D: connect package-registry
-  D->>X: open the connect flow for the org's implementation (npm)
-  X->>F: run it in the person's browser
-  F-->>X: credential { blob, expiresAt, refreshable }
-  X->>D: credential
-  D->>S: connections:connect(organization token, providerKind, credential)
-  S->>C: connection.connect(credential)
-  C-->>S: connected { account }
-  S-->>D: connected
-  D-->>CLI: connected as <account>
-```
+- **Keys live on each organization's own Convex server.** `jive-abstract-organization@0.33.0` stores the organization's
+  P-256 passkey root key, per-`rpId` passkey records, and Ed25519 SSH key sealed under `CONNECTION_KEY` (`keys:*`).
+  People, the Jive app, and `jive-daemon` authenticate with an `organizations:accessToken` bearer token; scoped compute
+  workers authenticate through `workerOf`; and mounted connectors sign WebAuthn assertions in-process via an internal
+  Convex `FunctionHandle` (`keys:signPasskeyInternal`, wired on deploy by `connectors:configurePasskeySigners`) with no
+  HTTP loopback. Central-server `signingPasskey`, `accountKeys.orgKeychain`, and `POST /org-passkey/npm` are retired
+  ([jive-sh/server#7](https://github.com/jive-sh/server/pull/7)).
+- **Deep links + native OS Passkey Provider (no browser extension or WebView).** Browser extension page-flow automation
+  ([jive-sh/jive-abstract-connector#3](https://github.com/jive-sh/jive-abstract-connector/issues/3),
+  [jive-sh/extension#1](https://github.com/jive-sh/extension/issues/1)) and an embedded WebView were dropped for v1.
+  The manual "Approve on npm" / 5-minute 2FA skip UI is also retired
+  ([jive-sh/app#13](https://github.com/jive-sh/app/pull/13)). Instead, v1 standardizes on a validated HTTPS deep link to
+  the provider's 2FA page, concise setup instructions, and the Jive app acting as a native OS Passkey Provider (Android
+  14+ `CredentialProviderService`, iOS 17+ and macOS 14+ `ASCredentialProviderViewController`).
+- **Blocking Step 1 prerequisite and session readiness.** On native runtimes, the Jive app (`0.11.0+`) checks the live
+  OS passkey provider state (`CredentialManager.isEnabledCredentialProviderService` on Android;
+  `ASCredentialIdentityStore` on iOS and macOS) and gates the connector's 2FA deep link behind a one-tap Settings
+  button until Jive is enabled. Each native session reports `passkeyProviderEnabled` to `@jive-sh/server` so desktop and
+  mobile web (`jive.sh`) reactively detect whether at least one of the user's devices has Jive enabled—allowing
+  same-device or cross-device WebAuthn QR passkey registration without localhost probes or Universal Link hacks
+  ([Sessions](/server/sessions/#native-passkey-provider-readiness)).
+- **Verification.** `connectors:markPasskeyVerified` currently verifies that the organization server holds a passkey
+  record for the connector's `rpId` (for example `www.npmjs.com`) and marks the connection verified via
+  `passkeyReference:markVerified`. Tightening verification to confirm live on the provider that the organization's exact
+  `credentialId` is registered is tracked in
+  [jive-sh/jive-connector-npm#5](https://github.com/jive-sh/jive-connector-npm/issues/5).
 
-1. **`jive connect <provider kind>`** (**Proposed** name). The CLI asks the daemon, which holds the machine's
-   session. The provider kind completes from the providers of the organization’s connectors, as for `provision`.
-2. **The daemon to the extension.** The daemon tells the extension which implementation the organization configured.
-3. **The extension runs the provider's frontend code** (`src/connect/` in the implementation, **Proposed**) in the
-   person's own browser, where they are already signed in to the outside system. It opens the system's own pages, in
-   order, until the system issues a credential.
-4. **To the organization's server.** The credential goes extension → daemon → `connections:connect` on the
-   organization's server (**Proposed** name), with a short-lived token for the organization from Jive's main server,
-   as in the app's flow. It never passes through the CLI or Jive's main server.
-5. **The organization's server checks it** with the component's `connection.connect`, then the component stores it
-   sealed in its own tables. From then on, the component uses it for every call it gets.
-6. **Refresh.** Before a refreshable credential expires, the organization's server calls `connection.refresh` and
-   stores the new one. A credential that can't be refreshed shows as expiring, and the person runs `jive connect`
-   again.
+## Browser extension (dropped for v1 connector setup)
+
+**Dropped for v1** ([jive-sh/jive-abstract-connector#3](https://github.com/jive-sh/jive-abstract-connector/issues/3),
+[jive-sh/extension#1](https://github.com/jive-sh/extension/issues/1)). Earlier designs proposed a browser extension that
+would run connector-supplied `src/connect/` page flows in the person's desktop browser and intercept WebAuthn calls via
+`jive-daemon`. That page-flow automation approach was replaced for v1 by the deep-link and native OS Passkey Provider
+flow above, which works across mobile and desktop without requiring a browser extension.
 
 ### What exists today
 
-**Built:** the daemon side, in jive 0.8.0 and later. The extension's daemon is `jive-daemon`, the one daemon
-`@jive-sh/jive` installs. Chrome starts jive's `jive-native-host` command, which relays the extension's messages to the daemon's
-socket, `~/.jive/jive-daemon.sock`; at each start the daemon registers that host with Chrome and Chromium on macOS and
-Linux (not yet on Windows). The extension never holds a session: it asks the daemon, which uses the session
-`jive login` keeps, and can start a sign-in for it
+**Built:** `jive-daemon` (installed by `@jive-sh/jive`) and `jive-native-host`, which Chrome and Chromium start on
+macOS and Linux to relay messages from the extension to `~/.jive/jive-daemon.sock`
 ([protocol.ts](https://github.com/jive-sh/jive/blob/fc7ac076f46e489f4028186b4ce8053e332622d9/src/modules/extension-daemon/protocol.ts)).
-
-**Built, unpublished:** `@jive-sh/extension` exists on Alex's machine as a proof of concept, with no GitHub repository
-and no release.
-
-The protocol carries an npm credential only, and nothing accepts it yet: until something does, the daemon answers the extension that it isn't ready, so the extension stops before it changes anything on npm. So steps 2
-to 4 exist for npm in prototype form, and steps 1, 5 and 6 don't exist.
+The extension repository ([jive-sh/extension](https://github.com/jive-sh/extension), `0.2.1`) ships a shared GitHub
+sign-in panel using `jive-connector-github` alongside earlier proof-of-concept npm page-step and security-key hook
+modules. Those npm page-automation and security-key hooks are not used by the v1 connector passkey flow.
 
 ## An OAuth sign-in as the credential
 
@@ -200,13 +193,12 @@ The access token stops working after an hour and nothing refreshes it yet, so th
 design above, the daemon hands the whole sign-in to `connections:connect`, the organization's server keeps the refresh token, and
 `connection.refresh` keeps the access token current. Not built.
 
-## Open questions
+## Open items
 
-- **Who builds `src/connect/` code for a system with no browser flow** (one that only shows a token on a settings
-  page)?
-  **Proposed:** the frontend code opens that settings page and reads the token the system displays. A person still
-  never copies or pastes anything.
-- **How the extension loads a provider's frontend code.** **Proposed:** the extension bundles the frontend code of
-  every connector in Jive's package index, and a new release ships whenever one is added. Chrome's Manifest V3
-  "extensions now need to bundle all code they are using inside the extension itself"
-  ([Chrome docs](https://developer.chrome.com/docs/extensions/develop/migrate/remote-hosted-code)).
+- **Live provider-side passkey verification.** `connectors:markPasskeyVerified` currently verifies only that the
+  organization server holds a passkey for the connector's `rpId`. Confirming live on npm that the organization's exact
+  `credentialId` is registered (and verifying Convex `fetch()` against Cloudflare challenges) is tracked in
+  [jive-sh/jive-connector-npm#5](https://github.com/jive-sh/jive-connector-npm/issues/5).
+- **Pre-rename connector cleanup.** All 14 legacy `jive-connector-<kind>-<vendor>` and `jive-abstract-connector-<kind>`
+  packages have zero active code dependents (3 legacy GitHub repositories deleted); npm unpublish is tracked in
+  [jive-sh/jive-abstract-connector#1](https://github.com/jive-sh/jive-abstract-connector/issues/1).
