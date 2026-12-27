@@ -13,6 +13,7 @@ export default defineConfig({
       social: [{ icon: "github", label: "GitHub", href: "https://github.com/jive-sh" }],
       sidebar: [
         { label: "Start here", items: ["introduction"] },
+        { label: "Organizations & Teams", slug: "organizations" },
         { label: "API reference", slug: "reference" },
         {
           label: "Packages",
