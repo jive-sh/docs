@@ -2,7 +2,7 @@
   "$schema": "./package.schema.json",
   "name": "@jive-sh/docs",
   "type": "module",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "license": "MIT",
   "private": true,
   "scripts": {
@@ -34,6 +34,6 @@
     }
   },
   "devDependencies": {
-    "jive-abstract-app-github-pages": "^0.10.0"
+    "jive-abstract-app-github-pages": "^0.10.1"
   }
 }
