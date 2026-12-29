@@ -71,27 +71,89 @@ implementation that cannot safely honor a pin must refuse that operation.
 
 A pipeline exchanges its OIDC identity with the organization's server (or Jive's main server for legacy npm paths) for
 the credential its step is permitted to use. Where a provider cannot issue a sufficiently narrow credential, the
-component performs the permitted operation instead. See [Credentials in pipelines](/resources/credentials/),
+component performs the permitted operation instead, as GitHub Pages publishing does
+([Static site publishing](#static-site-publishing-github-pages)). See [Credentials in pipelines](/resources/credentials/),
 [Connecting an account](/resources/connect/) and [Provisioning](/resources/provision/).
 
 ### Static site publishing (GitHub Pages)
 
-**Built** (`jive-connector-github` `0.9.0+`, `jive-abstract-app-github-pages` `0.5.0+`, and
-`jive-abstract-organization` `0.48.0+`). Static sites extending `jive-abstract-app-github-pages` publish directly to
-their `gh-pages` branch through the organization server's generic connector CI routes, with no Convex `_storage`
-archive uploads and no Pages-specific routes in `jive-abstract-organization`:
+**Built** ([`jive-resource-provider-static-site-host`](https://github.com/jive-sh/jive-resource-provider-static-site-host/tree/30784cb35e5b46fdf0e3a3209e821f9aee1f7211)
+`0.3.0+`, [`jive-connector-github`](https://github.com/jive-sh/jive-connector-github) `0.11.0+`, and
+[`jive-abstract-app-github-pages`](https://github.com/jive-sh/jive-abstract-app-github-pages) `0.8.0+`). A static site
+extending `jive-abstract-app-github-pages` publishes through its organization's `static-site-host.site` resource. The
+organization's GitHub connector keeps the GitHub sign-in sealed and writes the files to the repository's `gh-pages`
+branch itself, so no deploy key, GitHub token or other credential that writes to GitHub ever leaves the connector, and
+nothing goes through Convex storage.
 
-1. The deploy job requests a GitHub Actions OIDC token for the organization server (audience
-   `jive-organization:<organization>`) and calls `POST /ci/connectors/discover` to resolve the organization's
-   `static-site-host.site` connection.
-2. The deploy job calls `POST /ci/connectors/issue` for the `static-site-host.site` `"publish"` grant on its
-   repository. `jive-connector-github` (`0.9.0+`) verifies the grant, generates an ephemeral single-repository Ed25519
-   SSH deploy key with a 10-minute TTL and scheduled automatic revocation, registers the key on that single GitHub
-   repository, and returns `GITHUB_PAGES_DEPLOY_KEY`, `GITHUB_PAGES_REPOSITORY`, `GITHUB_PAGES_BRANCH`, and
-   `expiresAt`.
-3. `jive-abstract-app-github-pages` (`0.5.0+`) writes the key to a `0600` file inside a temporary directory (removed
-   on exit), pushes one commit containing the built site directly to `gh-pages` over SSH with pinned GitHub host keys,
-   and polls `POST /ci/connectors/call` (`sites.publication`) until GitHub Pages serves the pushed commit.
+The deploy job calls each operation as a resource provider method through the Jive command line,
+`jive org <owner> on static-site-host.site <action> --input @<file>`
+([`jive org … on`](https://github.com/jive-sh/jive/blob/92847298b66fcc422acb90930f731dd4f07aa005/README.md#commands),
+`@jive-sh/jive` 0.37.0). In a GitHub Actions job, the command line signs in with the job's OIDC token, reads the
+organization's live connector schemas through `POST /ci/connectors/discover`, and calls the action through
+`POST /ci/connectors/on`. The organization's server resolves the connection bound to the repository and runs the
+action under the job's verified holder
+([`connectors:on`](https://github.com/jive-sh/jive-abstract-organization/blob/2d6a8b33a1bd2b69e4c5592db22f7a92a816fe85/README.md#generic-cli-v2-connector-apis-connect-disconnect-discover-on)).
+`<owner>` is the repository's GitHub owner in lowercase, and the site's id is `<owner>/<repository>`.
+
+| Operation | Takes | Answers |
+| --- | --- | --- |
+| `publishedFiles` | Only the site's `id` | `{ status: "found", headSha, files: [{ path, sha }] }`: the commit `gh-pages` is at (`null` before the first publish) and each file it holds |
+| `stageFiles` | `files: [{ path, contentBase64 }]` | `{ status: "staged", files: [{ path, sha }] }` once GitHub holds each file's contents |
+| `publish` | `files: [{ path, sha }]`, `message`, optional `expectedHeadSha` (`string \| null`) | `{ status: "published", revision }`, the new commit |
+| `publication` | `revision` | `building`, `served`, or `failed` with a `reason` |
+
+Each takes the site's `publish` permission and may answer `missing` for a site the host has no record of. A file is
+named by its path from the site's root and its git blob SHA-1: the SHA-1 of `blob <byte length>\0` followed by its
+bytes, as 40 lowercase hex digits. A deploy:
+
+1. names each file of the built site by its path and blob SHA-1;
+2. runs `publishedFiles` to read what `gh-pages` serves now;
+3. runs `stageFiles` only for the files whose blob `gh-pages` doesn't hold, each contents once, in calls within
+   `siteFileLimits`, and checks each blob the connector answers against the bytes it sent;
+4. runs `publish` with the whole manifest, every file the site is to serve and nothing else, and `expectedHeadSha` set
+   to the head `publishedFiles` read. The connector commits exactly those files on that head and moves `gh-pages`, never
+   another branch, only as a fast-forward, so a deploy that published meanwhile is never overwritten;
+5. runs `publication` every 5 seconds until GitHub Pages serves the commit, failing when its build fails or after
+   10 minutes.
+
+`siteFileLimits`, exported by the provider, holds what connectors enforce and a deploy keeps under. Convex carries each
+call's arguments, at most 16 MiB (5 MiB in a Node.js action) and 8,192 elements per array
+([Convex's limits](https://docs.convex.dev/production/state/limits)):
+
+| Limit | Value | Bounds |
+| --- | --- | --- |
+| `mostFiles` | 5,000 | Files in a site: a `publish` manifest or a `publishedFiles` answer |
+| `mostStagedBytes` | 2 MiB | File contents in one `stageFiles` call, counted before base64, so a larger file can't be published |
+| `mostStagedFiles` | 100 | Files in one `stageFiles` call |
+| `longestPath` | 1,024 | UTF-16 code units in a file's path |
+
+What the connector checks before it writes anything:
+
+- **Only a deploy job publishes, and only its own site.** The organization's server decides who is asking from the ID
+  token's claims, never from what the job sends. A deploy job is `repository:<id>`, and what lets it publish is the
+  organization's grant of `publish` on the repository's own site, pinned to the repository's GitHub ID. The connector
+  first checks that GitHub has that ID at the site's owner and name, without following a redirect, so a repository moved
+  to another owner makes the call fail. A pull request's or a build's job is `ci-job:<id>`, which the connector refuses
+  `publishedFiles`, `stageFiles` and `publish` whatever it was granted.
+- **A publish never changes the domain.** The connector reads the manifest's `CNAME` from GitHub: it must name the
+  domain the site is served at now, and a site served at a domain must keep its `CNAME`. Changing the domain takes
+  `administer`, through `sites.update` or `sites.setup`, as does creating the Pages site or changing its source.
+  `sites.setup` runs when the organization deploys
+  ([Organization-side resource wiring](#organization-side-resource-wiring-and-setup)).
+- **The manifest is a site.** Paths are relative, each named once, none `..`, `.git` or under `.github`, and none both a
+  file and a folder; `index.html` and `.nojekyll` are at the root. A blob GitHub doesn't hold is refused.
+
+GitHub limits how many objects an account creates
+([secondary rate limits](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api)). Text files
+are staged in one request per `stageFiles` call and any other file in one request each, so a first deploy of a site
+with hundreds of images can be slow or fail; a later deploy stages only what changed.
+
+Earlier versions put a credential that writes to GitHub in the job. `jive-connector-github` 0.9.x and 0.10.x issued an
+ephemeral SSH deploy key through `POST /ci/connectors/issue`, which `jive-abstract-app-github-pages` 0.5.0 to 0.7.0
+pushed `gh-pages` with, and providers before 0.3.0 published a gzipped tar from `archiveUrl`. GitHub refuses deploy keys
+in an organization that disables them (`deploy_keys_enabled_for_repositories: false`, as `jive-sh` does), so both are
+gone. A deploy key a 0.9 or 0.10 connector registered stays on GitHub, titled `jive-pages-deploy:<expiry>`, until
+someone deletes it in the repository's settings.
 
 ## Organization-side resource wiring and `setup`
 
@@ -124,9 +186,10 @@ system-specific routes, and no workflow runtime.
 [e59d0a2](https://github.com/jive-sh/jive-abstract-organization/tree/e59d0a2c0ffa87e205a9359038b17303a06c6576/app)):
 the legacy `app/pipeline-sites` module and `/ci/pages/*` routes were removed in `0.48.0`
 ([jive-sh/jive-abstract-organization#12](https://github.com/jive-sh/jive-abstract-organization/issues/12)), replaced by
-the generic connector CI routes (`/ci/connectors/discover`, `/ci/connectors/issue`, and `/ci/connectors/call`) and
-direct SSH branch pushes in `jive-abstract-app-github-pages` `0.5.0+` with `jive-connector-github` `0.9.0+`. The
-following shipped modules remain **legacy deviations being removed**, not target architecture:
+the generic connector CI routes. A static site now publishes through `POST /ci/connectors/discover` and
+`POST /ci/connectors/on`, with `jive-abstract-app-github-pages` `0.8.0+` and `jive-connector-github` `0.11.0+`
+([Static site publishing](#static-site-publishing-github-pages)). The following shipped modules remain **legacy
+deviations being removed**, not target architecture:
 
 | Shipped module | What it currently does | Why it is a legacy deviation |
 | --- | --- | --- |

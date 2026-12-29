@@ -1,6 +1,6 @@
 ---
 title: Introduction
-description: What Jive is, the five platforms it unifies, and the ideas it is built on.
+description: What Jive is, the five platforms it unifies, how it completes the batteries-included developer toolset, and the ideas it is built on.
 ---
 
 Think of Jive as what you would get if **Pulumi, Renovate, Nx, Okta, and Bifrost had a baby**.
@@ -30,6 +30,36 @@ Two layers work together:
   <source media="(prefers-color-scheme: dark)" srcset="/jive-platforms-dark.svg" />
   <img alt="Organization, the outer circle, holding three separate circles: software factory, binary decompilation, and a business and its operations" src="/jive-platforms-light.svg" width="480" />
 </picture>
+
+## The missing piece in the developer's toolset
+
+Another way to understand Jive is as **the missing piece in the developer's toolset**—a complementary tool in the same
+philosophical line as **Bun** and **Convex**, aiming for streamlined, batteries-included, convention-over-configuration
+tools instead of assembling dozens of single-purpose utilities by hand.
+
+Modern stacks have steadily collapsed fragmented tooling into opinionated, cohesive layers:
+
+- **Bun** consolidated the local developer toolchain—package management, installs, runtime, linting, formatting, and
+  testing—into one fast, batteries-included tool.
+- **Convex** consolidated the application backend and runtime infrastructure—databases, queues, scheduling, reactive
+  state, and other backend infra—into one coherent platform.
+- **Jive** fills the gap between them: the organizational, delivery, and automation layer that teams still stitch
+  together from scattered project templates, hand-written CI YAML, deploy scripts, and ad-hoc access control.
+
+| Concerns | Covered by | What it handles |
+| --- | --- | --- |
+| Package management & installs | **Bun** | Dependency installation, lockfiles, and package scripts |
+| Runtime | **Bun** | Running TypeScript and JavaScript locally and in CI |
+| Linting, formatting & testing | **Bun** | Code quality, formatting, and fast test execution |
+| Templates | **Jive** | [Abstracts](/packages/abstracts/) that scaffold new packages and own shared config schemas |
+| Workflows | **Jive** | Shared [CI/CD pipelines](/packages/cicd/) and durable, typed [agentic workflows](/workflows/) |
+| Deploy orchestration | **Jive** | Declarative [resource provisioning](/resources/provision/), dependency pinning, and coordinated rollouts across repositories |
+| Authz & access control | **Jive** | Team-based permissions in [organization IaC](/organizations/), passkey/OIDC [sessions](/server/sessions/), and sealed org credentials |
+| Databases | **Convex** | Reactive database, schemas, and transactional server functions |
+| Queues & other infra | **Convex** | Queues, scheduled jobs, file storage, durable state, and backend infrastructure (including the server every Jive organization runs on) |
+
+Each tool owns its layer under the same convention-over-configuration philosophy—replacing brittle glue code with a
+streamlined stack from local development to production operations.
 
 ## Security without laptop credentials
 

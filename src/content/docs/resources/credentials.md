@@ -94,22 +94,26 @@ There are two npm credential paths during the transition to organization-owned c
 
 ## GitHub Pages
 
-**Built** (`jive-connector-github` `0.9.0+`, `jive-abstract-app-github-pages` `0.5.0+`, and
-`jive-abstract-organization` `0.48.0+`). Static site repositories keep no `GH_PAGES_DEPLOY_TOKEN` or other long-lived
-deploy secret, and the shared pipeline stays at `contents: read` and `id-token: write`.
+**Built** (`jive-resource-provider-static-site-host` `0.3.0+`, `jive-connector-github` `0.11.0+`, and
+`jive-abstract-app-github-pages` `0.8.0+`). GitHub Pages is a system where Jive issues no credential at all: the
+connector performs the write itself. A static site's repository keeps no `GH_PAGES_DEPLOY_TOKEN` or other deploy
+secret, the shared pipeline stays at `contents: read` and `id-token: write`, and the deploy job never holds a deploy
+key, GitHub token or other credential that writes to GitHub.
 
-During `jive:cicd:deploy`, `jive-abstract-app-github-pages` exchanges its GitHub Actions OIDC token (audience
-`jive-organization:<organization>`) with the organization's own Convex server through generic connector CI routes:
+During `jive:cicd:deploy`, `jive-abstract-app-github-pages` runs
+`jive org <owner> on static-site-host.site <action>` for `publishedFiles`, `stageFiles`, `publish` and `publication`.
+The command line signs in to the organization's own server with the job's GitHub Actions ID token and calls each action
+through `POST /ci/connectors/on`. The organization's GitHub connector, holding the sealed GitHub sign-in, writes the
+files to `gh-pages` itself:
 
-1. `POST /ci/connectors/discover` resolves the organization's `static-site-host.site` connection.
-2. `POST /ci/connectors/issue` requests a `static-site-host.site` `"publish"` credential for the verified repository.
-   `jive-connector-github` mints an ephemeral single-repository Ed25519 SSH deploy key with a 10-minute TTL and
-   scheduled automatic revocation, registers it on that repository, and returns `GITHUB_PAGES_DEPLOY_KEY`,
-   `GITHUB_PAGES_REPOSITORY`, `GITHUB_PAGES_BRANCH`, and `expiresAt`.
-3. `jive-abstract-app-github-pages` pushes the built site directly to `gh-pages` over SSH and polls
-   `POST /ci/connectors/call` (`sites.publication`) until GitHub Pages serves the pushed commit. No Convex `_storage`
-   archive upload and no Pages-specific routes in `jive-abstract-organization` are used
-   ([Static site publishing](/resources/providers/#static-site-publishing-github-pages)).
+- A deploy job (`repository:<id>`) publishes only under the organization's `publish` grant on its own site, pinned to
+  the repository's GitHub ID.
+- A pull request's or a build's job (`ci-job:<id>`) is refused every write, whatever it was granted.
+- A publish never changes the site's `CNAME`; changing the domain takes `administer`.
+
+The steps, operations and limits: [Static site publishing](/resources/providers/#static-site-publishing-github-pages).
+`jive-connector-github` 0.9.x and 0.10.x issued an SSH deploy key through `POST /ci/connectors/issue` instead; starting
+in 0.11.0 it no longer does, and its `connection.issue` refuses every grant.
 
 ## Next connectors
 
