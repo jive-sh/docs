@@ -19,9 +19,9 @@ continually mint new npm tokens." **Built** for npm in `@jive-sh/server` 0.18.0 
 
 ## What a deploy job does
 
-1. The deploy job's Setup Secrets step reads `jive.cicd.requiredSecrets` from `package.json`. Each secret the repository
-   sets comes from the repository. The step asks Jive for every other one
-   ([setup-secrets.ts](https://github.com/jive-sh/jive/blob/06b9587e27d12d51af8598e14eb79df10a00fce3/.github/actions/setup-secrets/setup-secrets.ts)).
+1. The deploy job's Setup Secrets step receives the deploy task's `requiredSecrets` list from `jive:cicd:deploy:plan`.
+   Each secret the repository sets comes from the repository. The step asks Jive for every other one
+   ([setup-secrets.ts](https://github.com/jive-sh/jive/blob/80babab83fe1ef013ebd2391dde69a7e9a268de9/.github/actions/setup-secrets/setup-secrets.ts)).
 2. The job requests a GitHub Actions ID token with audience `https://api.jive.sh` and signs in with it
    (`pipelineSessions:signIn`, [Sessions](/server/sessions/#signing-a-pipeline-in)).
 3. It calls `connectorCredentials:issue` with its session and the variables it needs:
@@ -37,8 +37,8 @@ continually mint new npm tokens." **Built** for npm in `@jive-sh/server` 0.18.0 
    ```
 
 4. The step masks each value in the job's log and puts it in the job's environment, and `jive:cicd:deploy` publishes
-   with it. A deploy job still missing a required secret fails before deploying, naming Jive's reason. The build job
-   never asks.
+   with it. A deploy job still missing a required secret fails before deploying, naming Jive's reason. The `build` and
+   `assemble` jobs never ask.
 
 ## Who may hold a credential
 
@@ -51,7 +51,7 @@ npm's token goes only to a job that:
 | `job_workflow_ref` | `jive-sh/jive/.github/workflows/reusable-pipeline.yml@refs/heads/main` | The repository's own workflow, and the shared pipeline at any other branch |
 | `ref` | `refs/heads/main`, the default branch by Jive's convention | Any other branch, and tags |
 | `event_name` | `push` or `workflow_dispatch` | A fork's pull request, and `pull_request_target` |
-| `environment` | Present: only the deploy job runs in one | The build job |
+| `environment` | Present: only the deploy job runs in one | The `build` and `assemble` jobs |
 | `repository_owner_id` | The GitHub account an organization registered with Jive is bound to, or a repository registered by hand | Every other repository |
 
 A repository of a bound GitHub organization joins that organization the first time its pipeline signs in, so a new

@@ -22,25 +22,24 @@ What each hook must do is on [CI/CD hooks](/packages/cicd/).
 ## 2. The config it asks of an extending package
 
 **Built.** Each abstract defines the `jive` block of an extending package's `package.json` as an Effect Schema. It
-publishes that schema as JSON Schema, so an editor completes and checks the block. Every abstract's block has `cicd`
-(the pipeline's settings) and one block named after the abstract's kind with that kind's own settings. For
-`jive-abstract-library` that block is `library`
-([manifest.ts](https://github.com/jive-sh/jive-abstract-library/blob/94e609ce9c2c34a4a7d9ab9f7193fe25708d771c/src/internal/public/manifest.ts#L224-L227)):
+publishes that schema as JSON Schema, so an editor completes and checks the block. Each abstract defines a block under
+`jive` named after its kind with that kind's own settings, while its `jive:cicd:build:plan` and `jive:cicd:deploy:plan`
+hooks compute runners, secrets, and deploy targets at pipeline time. For `jive-abstract-library` that block is `library`
+([manifest.ts](https://github.com/jive-sh/jive-abstract-library/blob/6952acc84acdc5e26fcb1a3e6d262292e70b0576/src/internal/public/manifest.ts#L205-L208)):
 
 ```json
 "jive": {
-  "cicd": { "deploy": { … }, "runsOn": "ubuntu-latest", … },
-  "library": { "daemons": ["jive-daemon"], "copy": ["README.md", "LICENSE"], "provisionWithJive": null }
+  "library": { "daemons": ["jive-daemon"], "copy": ["README.md", "LICENSE"] }
 }
 ```
 
 - Every field is required. The schema is how an author finds out what can be configured, so an abstract fills in
   the values when it scaffolds a package, never defaults them at run time.
 - An abstract builds its schema with `makeJivePackageJsonSchema`
-  ([manifest.ts](https://github.com/jive-sh/jive-abstract-library/blob/94e609ce9c2c34a4a7d9ab9f7193fe25708d771c/src/internal/public/manifest.ts#L276-L278)),
-  so `cicd` and the hook list can't drift between abstracts.
+  ([manifest.ts](https://github.com/jive-sh/jive-abstract-library/blob/6952acc84acdc5e26fcb1a3e6d262292e70b0576/src/internal/public/manifest.ts#L288-L294)),
+  so the required `jive:cicd:*` hook list and shared manifest fields can't drift between abstracts.
 - `files`, `exports` and `repository` are banned in a source `package.json`: the build generates them
-  ([manifest.ts](https://github.com/jive-sh/jive-abstract-library/blob/94e609ce9c2c34a4a7d9ab9f7193fe25708d771c/src/internal/public/manifest.ts#L12)).
+  ([manifest.ts](https://github.com/jive-sh/jive-abstract-library/blob/6952acc84acdc5e26fcb1a3e6d262292e70b0576/src/internal/public/manifest.ts#L13)).
 - `jive.library.copy` lists the files and folders, by path from the package root, that the build copies verbatim into
   the published package and adds to its `files` and `exports` (a file as `"./<path>"`, a folder as `"./<path>/*"`).
   A README or LICENSE ships only when `copy` lists it. Anything the build generates or manages (`package.json`,

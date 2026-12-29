@@ -123,26 +123,21 @@ what isn't built yet: [Workflows](/workflows/).
 ## A first look
 
 A package gets its whole pipeline by extending an abstract. Here an npm library extends `jive-abstract-library`: its
-six CI/CD scripts call the abstract's CLI, and its `jive` block says where it deploys.
+six CI/CD scripts call the abstract's CLI, and its `jive` block holds the library's own settings.
 
 ```json
 {
   "name": "@my-scope/my-library",
   "scripts": {
-    "jive:cicd:get-config": "jive-library cicd get-config",
+    "jive:cicd:build:plan": "jive-library cicd build-plan",
     "jive:cicd:build": "jive-library cicd build",
-    "jive:cicd:audit": "tsc --noEmit -p tsconfig.json && bun test",
+    "jive:cicd:audit": "jive-library cicd audit",
     "jive:cicd:deploy:plan": "jive-library cicd deploy-plan",
     "jive:cicd:upload-artifacts": "jive-library cicd upload-artifacts",
     "jive:cicd:deploy": "jive-library cicd deploy"
   },
   "jive": {
-    "cicd": {
-      "deploy": { "verb": "Publish", "branches": { "main": ["latest"] }, "previews": false, "sequentially": true },
-      "runsOnPullRequests": true,
-      "runsOn": "ubuntu-latest"
-    },
-    "library": { "daemons": [], "copy": ["README.md"], "provisionWithJive": null }
+    "library": { "daemons": [], "copy": ["README.md"] }
   }
 }
 ```
