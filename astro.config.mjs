@@ -21,7 +21,7 @@ export default defineConfig({
         },
         {
           label: "Resources",
-          items: ["resources/providers", "resources/connect", "resources/provision", "resources/credentials"],
+          items: ["resources/providers", "resources/connect", "resources/webhooks", "resources/provision", "resources/credentials"],
         },
         {
           label: "Server",

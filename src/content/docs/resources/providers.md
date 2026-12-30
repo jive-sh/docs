@@ -72,8 +72,8 @@ implementation that cannot safely honor a pin must refuse that operation.
 A pipeline exchanges its OIDC identity with the organization's server (or Jive's main server for legacy npm paths) for
 the credential its step is permitted to use. Where a provider cannot issue a sufficiently narrow credential, the
 component performs the permitted operation instead, as GitHub Pages publishing does
-([Static site publishing](#static-site-publishing-github-pages)). See [Credentials in pipelines](/resources/credentials/),
-[Connecting an account](/resources/connect/) and [Provisioning](/resources/provision/).
+([Static site publishing](#static-site-publishing-github-pages)). See [Credentials in pipelines](/resources/credentials/), [Connecting an account](/resources/connect/),
+[Webhooks](/resources/webhooks/), and [Provisioning](/resources/provision/).
 
 ### Static site publishing (GitHub Pages)
 

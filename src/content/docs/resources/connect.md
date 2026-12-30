@@ -93,6 +93,25 @@ in every organization's server ahead of time, unconnected until the organization
 That is a later optimization, not part of this design (Alex, 2026-12-03: "there may be ways to preload certain
 connector components into all org's servers ahead of time to make things snappy but that's a future optimization").
 
+### Connection modes and event delivery
+
+**Decided** (being rolled out alongside [Webhooks](/resources/webhooks/)). A connector can support up to three
+connection modes depending on how an organization wants to handle app registration, webhook key custody, and incoming
+events:
+
+- **`individual-account`** — personal OAuth sign-in with zero Jive edge traffic; mimics event listening through
+  programmatic per-repository webhooks on admin repositories and conditional-ETag Events API polling on non-admin
+  repositories.
+- **`custom-app`** — the organization's own app; its webhook signing secret stays sealed in the organization's own
+  Convex connector and the outside system posts directly to
+  `https://<org-uuid>.org.jive.sh/connectors/<mount>/webhook`.
+- **`jive-app`** — a shared multi-tenant app operated by Jive; Jive holds the shared app's webhook secret on
+  `https://webhook.api.jive.sh/<connector>`, verifies incoming webhooks with declarative rules, and forwards them
+  signed with Jive's Ed25519 key to the organization's server.
+
+See [Webhooks](/resources/webhooks/) for the full key custody model, declarative edge ingress rules, durable outbox
+delivery, and resource-provider event contract.
+
 ### What runs differently today
 
 - **Organization servers run connectors (`jive-abstract-organization` 0.33.0+).** An organization server installs its
