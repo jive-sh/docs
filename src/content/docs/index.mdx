@@ -111,8 +111,9 @@ enough of them together and the business runs itself.
     of package is a package—an abstract—so anyone can publish a new kind.
   </Card>
   <Card title="Teams in IaC, people in the DB" icon="open-book">
-    Resource graphs and team permissions live in version-controlled TypeScript (`organizationDefinition.ts`), while user
-    records and `0..N` team memberships live dynamically in the org's Convex server.
+    Resource graphs, connectors, workflows, and team permissions live in version-controlled TypeScript (`src/index.ts`,
+    compiled into `dist/convex/` at build time), while user records and `0..N` team memberships live dynamically in the
+    org's Convex server.
   </Card>
   <Card title="Workflows, not prompts" icon="list-format">
     An agentic workflow is typed, durable code: each step is deterministic or one bounded agent call, retried on failure
