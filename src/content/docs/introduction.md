@@ -1,50 +1,54 @@
 ---
 title: Introduction
-description: What Jive is, the five platforms it unifies, how it completes the batteries-included developer toolset, and the ideas it is built on.
+description: What Jive is, how it compiles agent work into deterministic workflows, how it unifies org IAM, infra, polyrepo delivery, and dependencies, and how it fits alongside Bun and Convex.
 ---
 
-Think of Jive as what you would get if **Pulumi, Renovate, Nx, Okta, and Bifrost had a baby**.
+Jive is **the agent that gets you off agents**—an organization-level backend, infrastructure, and workflow control plane
+built to **land thousands of commits and command thousands of concurrent agents per day without a single steering
+prompt**, while **optimizing token spend toward zero and quality toward perfection**.
 
-Jive is a **developer platform** and an **agentic workflow platform** that takes the manual toil out of building,
-securing, shipping, and running software—and goes all the way to automating every business process through durable,
-typed agentic workflows.
+Two layers work together in one coherent system:
 
-| Inspiration | What Jive brings | Where to read more |
-| --- | --- | --- |
-| **Pulumi** | Declarative organization & resource IaC in TypeScript: connectors, resource providers, resource groups, and teams validated in CI and reconciled on deploy | [Organizations & Teams](/organizations/), [Provisioning](/resources/provision/) |
-| **Renovate** | Dependency orchestration: automated pinning, lockfile preparation, and coordinated updates across independent packages | [Dependency orchestration](#dependency-orchestration-across-independent-packages) |
-| **Nx** | Multi-repo workspaces & unified pipelines: keep every package in its own repository while developing in one linked checkout and shipping via shared abstracts | [CLI](/cli/#workspace-layout), [Abstracts](/packages/abstracts/), [CI/CD hooks](/packages/cicd/) |
-| **Okta** | Centralized team-based identity, permissions, and org-held credentials: no secrets on developer laptops; joining a team immediately grants the permissions you need | [Organizations & Teams](/organizations/), [Sessions](/server/sessions/), [Credentials](/resources/credentials/) |
-| **Bifrost** | Per-org model provider & personalized agent interface: a dedicated model provider API per organization with a default workflow for incoming chat messages | [Every org gets its own personalized agent](#every-org-gets-its-own-personalized-agent), [Workflows](/workflows/) |
-
-Two layers work together:
-
-- **Developer platform:** the `jive` CLI, declarative organization IaC, dependency orchestration, the shared CI/CD
-  pipeline every Jive package runs, and resource provisioning that ensures every resource a package needs exists in its
-  organization.
-- **Agentic workflow platform:** durable, typed workflows of agents and code that run an organization's work—from
-  high-level strategy down to operational minutiae. A software factory is one set of workflows, binary decompilation
-  another, and a business and its operations another.
+- **Org backend & developer platform:** declarative organization IaC in TypeScript, team-based zero-credential IAM with
+  sealed connectors, vendor-agnostic resource providers, polyrepo workspaces (`jive` CLI), shared CI/CD pipelines via
+  abstracts, automated dependency orchestration, and resource provisioning.
+- **Durable workflow & provider platform:** typed, BPMN-backed workflows running on Convex and cloud compute that
+  automate work across every domain—from PR reviews and dependency rollouts to customer support and finance—plus a
+  per-organization model provider API so you can chat with Jive and let it proactively turn recurring work into
+  permanent deterministic workflows.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="/jive-platforms-dark.svg" />
   <img alt="Organization, the outer circle, holding three separate circles: software factory, binary decompilation, and a business and its operations" src="/jive-platforms-light.svg" width="480" />
 </picture>
 
+## Coming from existing tools
+
+Another way to picture Jive's scope is what you get when **Pulumi, Renovate, Nx, Okta, and Bifrost** are designed as
+one cohesive system from day one:
+
+| Inspiration | What Jive brings | Where to read more |
+| --- | --- | --- |
+| **Pulumi** | Declarative organization & resource IaC in TypeScript: connectors, resource providers, resource groups, and teams validated in CI and reconciled on deploy | [Organizations & Teams](/organizations/), [Provisioning](/resources/provision/) |
+| **Renovate** | Dependency orchestration: exact version pinning, tracked lockfile preparation, and coordinated updates across independent packages | [Dependency orchestration](#dependency-orchestration-across-independent-packages) |
+| **Nx** | Multi-repo workspaces & unified pipelines: keep every package in its own repository while developing in one linked checkout and shipping via shared abstracts | [CLI](/cli/#workspace-layout), [Abstracts](/packages/abstracts/), [CI/CD hooks](/packages/cicd/) |
+| **Okta** | Centralized team-based identity, permissions, and org-held credentials: no secrets on developer laptops or in CI; joining a team immediately grants the permissions you need | [Organizations & Teams](/organizations/), [Sessions](/server/sessions/), [Credentials](/resources/credentials/) |
+| **Bifrost** | Per-org model provider & personalized agent interface: an inference API per organization backed by a default workflow that proactively compiles recurring work into permanent workflows | [Every org gets its own provider workflow](#every-org-gets-its-own-provider-workflow), [Workflows](/workflows/) |
+
 ## The missing piece in the developer's toolset
 
-Another way to understand Jive is as **the missing piece in the developer's toolset**—a complementary tool in the same
-philosophical line as **Bun** and **Convex**, aiming for streamlined, batteries-included, convention-over-configuration
-tools instead of assembling dozens of single-purpose utilities by hand.
+Jive is a complementary tool in the same philosophical line as **Bun** and **Convex**—streamlined, batteries-included,
+convention-over-configuration tools that replace sprawling glue code with one cohesive layer per concern.
 
 Modern stacks have steadily collapsed fragmented tooling into opinionated, cohesive layers:
 
 - **Bun** consolidated the local developer toolchain—package management, installs, runtime, linting, formatting, and
   testing—into one fast, batteries-included tool.
 - **Convex** consolidated the application backend and runtime infrastructure—databases, queues, scheduling, reactive
-  state, and other backend infra—into one coherent platform.
-- **Jive** fills the gap between them: the organizational, delivery, and automation layer that teams still stitch
-  together from scattered project templates, hand-written CI YAML, deploy scripts, and ad-hoc access control.
+  state, and file storage—into one coherent platform.
+- **Jive** fills the gap between them: the organizational infrastructure, IAM, delivery, and automation layer that teams
+  still stitch together from scattered project templates, hand-written CI YAML, deploy scripts, ad-hoc access control,
+  and fragile agent loops.
 
 | Concerns | Covered by | What it handles |
 | --- | --- | --- |
@@ -52,73 +56,76 @@ Modern stacks have steadily collapsed fragmented tooling into opinionated, cohes
 | Runtime | **Bun** | Running TypeScript and JavaScript locally and in CI |
 | Linting, formatting & testing | **Bun** | Code quality, formatting, and fast test execution |
 | Templates | **Jive** | [Abstracts](/packages/abstracts/) that scaffold new packages and own shared config schemas |
-| Workflows | **Jive** | Shared [CI/CD pipelines](/packages/cicd/) and durable, typed [agentic workflows](/workflows/) |
-| Deploy orchestration | **Jive** | Declarative [resource provisioning](/resources/provision/), dependency pinning, and coordinated rollouts across repositories |
+| Workflows & provider APIs | **Jive** | Shared [CI/CD pipelines](/packages/cicd/), durable typed [workflows](/workflows/), and per-org model provider endpoints |
+| Deploy & dependency orchestration | **Jive** | Declarative [resource provisioning](/resources/provision/), dependency pinning, lockfile prep, and coordinated rollouts across repositories |
 | Authz & access control | **Jive** | Team-based permissions in [organization IaC](/organizations/), passkey/OIDC [sessions](/server/sessions/), and sealed org credentials |
 | Databases | **Convex** | Reactive database, schemas, and transactional server functions |
-| Queues & other infra | **Convex** | Queues, scheduled jobs, file storage, durable state, and backend infrastructure (including the server every Jive organization runs on) |
+| Queues & runtime infra | **Convex** | Queues, scheduled jobs, file storage, durable state, and backend infrastructure (including the server every Jive organization runs on) |
 
 Each tool owns its layer under the same convention-over-configuration philosophy—replacing brittle glue code with a
 streamlined stack from local development to production operations.
 
-## Security without laptop credentials
+## Every org gets its own provider workflow
 
-Most engineering teams scatter a million API keys, SSH keys, cloud tokens, and `.env` files across developer laptops
-and repository settings. Onboarding a new teammate means hunting down which dashboards to invite them to and which
-secrets to paste locally; offboarding means hoping you rotated every token they ever touched.
+Jive is complementary to chat clients, editors, and agent frameworks (such as Claude Code, Mastra, or the Vercel AI
+SDK): **every organization can expose its own model provider API backed by a Jive workflow** (*Direction / Planned*;
+see [Workflows § Jive as a provider](/workflows/#jive-as-a-provider)).
 
-Jive solves both security and configuration at the root:
+Instead of pointing clients at a generic foundation model and repeatedly pasting org context, tool credentials, and
+guardrails, you point them at your organization's Jive endpoint:
 
-- **Credentials stay sealed inside the organization.** Every outside system credential lives sealed inside the
-  organization's own Convex connectors and keychain, never on a developer's machine and never committed to source
-  control. People sign in with a passkey, pipelines sign in with GitHub OIDC, and cloud agents receive a Jive-minted
-  session ([Sessions](/server/sessions/), [Credentials for pipelines](/resources/credentials/)).
-- **Join a team, inherit everything you need.** Resource permissions and organization capabilities are wired onto teams
-  in declarative TypeScript ([Organizations & Teams](/organizations/)). When someone is added to a team in the
-  organization's database, they immediately inherit every repository, package registry, compute, and infrastructure
-  permission that team holds—with zero local secret setup. Remove them from the team and access stops immediately.
-
-## Every org gets its own personalized agent
-
-Jive is designed so **every organization gets its own personalized agent**, exposed directly as a **model provider API
-per organization** (*Direction / Planned*; see [Workflows § Jive as a provider](/workflows/#jive-as-a-provider)).
-
-Instead of pointing your chat interface or editor at a generic foundation model and repeatedly pasting context, tools,
-and guardrails, you select your organization's Jive provider endpoint:
-
-- Each organization exposes its own model provider API authenticated by the caller's Jive session and scoped to their
+- Each organization exposes its own inference endpoint authenticated by the caller's Jive session and scoped to their
   team permissions.
-- Jive defines a **default workflow for incoming chat interface messages**. When a message arrives, that workflow
-  interprets the request, pulls in the organization's live state and permitted resources, and either answers directly or
-  dispatches specialized sub-workflows across the organization.
-- Because the default chat handler is itself an ordinary Jive workflow, an organization can inspect, measure, customize,
-  and extend how its agent thinks, delegates, and acts—without losing durability or auditability.
+- Incoming messages enter a **default workflow** that pulls in permitted organization state and either handles the
+  request directly or dispatches specialized workflows across the company.
+- **Proactive automation:** Rather than leaving recurring work in an expensive chat loop forever, the default agent
+  actively spots repeatable processes across your organization, suggests structured automations, and helps create
+  permanent, versioned workflows—graduating tasks from open-ended prompts into deterministic code.
 
-## Automating every business process
+## Optimizing token spend toward zero and quality toward perfection
 
 A **skill** or ad-hoc prompt is instructions an agent reads: it may follow them, skip a step, or forget them after a
-long session, and nothing records whether it did. An **agentic workflow** is a durable, typed process defined in code.
-Each step is deterministic code, a bounded agent call, or another workflow. Triggers (a schedule, a commit, an incoming
-chat message, a threshold) start it. Its state is saved at every step, so a failed or interrupted step retries cleanly
-rather than restarting the whole run. Every step records its start, end, outcome, and cost. What must happen is
-enforced by the workflow, not hoped for from the agent.
+long session, and nothing records whether it did. A **Jive workflow** is a durable, typed process defined in BPMN and
+TypeScript. Each step is deterministic code, a lightweight classifier (`decision`), a bounded agent call, a human
+approval gate, or another workflow. Triggers (a schedule, a webhook/event, a commit, an incoming chat message) start
+it. State is persisted at every step so failures retry cleanly, and every step records duration, tokens, and cost.
 
-This lets Jive **automate every business process—from high-level strategy down to the minutiae**:
+This lets an organization automate processes across every domain—engineering, platform ops, customer support, and
+finance—while continuously driving down token burn and raising reliability:
 
-- **High-level strategy:** recurring planning, roadmap triage, proposal review, and cross-project prioritization
-  workflows that synthesize telemetry, issues, and repository state.
-- **Day-to-day engineering and operations:** code reviews, doc maintenance, dependency rollouts, incident checks,
-  provisioning, and customer support responses.
-- **Minutiae:** keeping lockfiles prepared, enforcing compliance checks, answering comments, and maintaining metadata
-  across dozens of repositories without human babysitting.
+- **Deterministic by default:** Everything that can be verified, fetched, matched, or posted in code runs as a `code`
+  step at zero token cost.
+- **Small classifiers at routing forks:** Lightweight `decision` steps handle routine vs. high-risk classification
+  without invoking a frontier model.
+- **Bounded models only where judgment matters:** Frontier agents run only on the branches that genuinely need
+  synthesis or reasoning, under strict budgets and scoped resource grants.
+- **Never repeat the same correction twice:** When a workflow produces the wrong result, you fix the step that caused
+  it—or let skill refinement and diagram comment-answering tighten the remaining fuzzy steps—so every future run
+  inherits the fix permanently instead of relying on repeated prompt steering.
 
-A business process in Jive is "a running, inspectable, maintainable workflow instead of a fragile chain of manual
-procedures"
-([architecture §3.3](https://github.com/jive-sh/jive/blob/462dff763e8194b412b3c040feeaf9f854b6a3e1/docs/jive_architecture_discussion.md#33-arbitrary-durable-workflows)).
-An organization installs such workflows, holds the resource providers they act through, and binds the resources they
-declare. *Built, as early versions:* agentic workflows as a package kind (`jive-abstract-agentic-workflow`) and the
-organization that installs them (`jive-abstract-organization`), both on npm. How a workflow is drawn and designed, and
-what isn't built yet: [Workflows](/workflows/).
+*Built today:* `@jive-sh/workflow-platform`, `jive-abstract-agentic-workflow`, `jive-abstract-organization` (which
+mounts workflows directly into the organization's Convex deployment), and interactive activity diagrams
+([Workflows](/workflows/)).
+
+## Security by design: Convex component isolation without laptop or CI credentials
+
+Most engineering teams scatter API keys, SSH keys, cloud tokens, and `.env` files across developer laptops and
+repository settings—and hesitate to install third-party automations because any plugin can read the whole app's
+database and environment variables.
+
+Jive solves both internal access control and third-party code trust at the architecture layer:
+
+- **Hard isolation through Convex components.** Every connector and workflow mounts inside its own isolated Convex
+  component with private tables and storage. Code written by one author cannot read another component's state or
+  credentials—only explicitly wired, typed capability interfaces cross the boundary.
+- **Credentials stay sealed inside the organization.** Every outside system credential lives sealed inside its owning
+  Convex connector and keychain—never on a developer's machine and never in repository secrets. People sign in with a
+  passkey, pipelines sign in with GitHub OIDC, and compute workers receive short-lived, workflow-scoped sessions
+  ([Sessions](/server/sessions/), [Credentials for pipelines](/resources/credentials/)).
+- **Join a team, inherit everything you need.** Resource permissions and organization capabilities are declared on
+  teams in TypeScript ([Organizations & Teams](/organizations/)). Adding someone to a team in the organization's
+  database immediately grants every repository, registry, observability, and compute permission that team holds—with
+  zero local secret setup. Removing them revokes access immediately.
 
 ## A first look
 
@@ -147,33 +154,34 @@ Each push to `main` builds, tests, and publishes the library to npm, skipping th
 there ([CI/CD hooks](/packages/cicd/)). Its `tsconfig.json` is one line, `{ "extends": "jive-abstract-library/tsconfig.json" }`,
 which applies the strict checks every package built with the abstract shares ([Abstracts](/packages/abstracts/)).
 
-## Agents in the cloud
+## Agents and workflows in the cloud
 
-An agentic workflow shouldn't stop when its author closes a laptop. Compute is a resource type like any other: Jive
-provisions it from the organization's provider, and hands the workflow running there a session of its own. That
-session is one of exactly three ways to get one, beside a person's passkey and a pipeline's GitHub identity
-([Sessions](/server/sessions/)). *Planned:* the compute resource type and Jive-minted sessions.
+An automated workflow shouldn't stop when its author closes a laptop. Compute is a resource provider like any other
+(`jive-resource-provider-compute`, implemented by connectors such as `jive-connector-digitalocean`): an organization
+provisions ephemeral workers from its compute provider and hands each worker a short-lived, workflow-scoped session
+beside a person's passkey and a pipeline's GitHub OIDC identity ([Sessions](/server/sessions/)).
 
-## A marketplace of package kinds
+## Build in the open: a meritocratic marketplace for workflows, connectors, and abstracts
 
-Everything in Jive is an npm package, and **every kind of package is itself a package**: an *abstract*,
-`jive-abstract-<kind>`, implements the six CI/CD hooks for that kind, owns the config an extending package fills in,
-and scaffolds new packages of the kind. Extending one gives a package a working pipeline with no CI configuration of
-its own. Kinds built today include `jive-abstract-library` (npm libraries and CLIs), `jive-abstract-organization` (an
-organization's Convex server and IaC), `jive-abstract-backend-convex`, `jive-abstract-app-expo`, and
-`jive-abstract-app-github-pages` (static sites served by GitHub Pages). Anyone can publish an abstract, so the set of
-kinds grows like a marketplace ([Abstracts](/packages/abstracts/)).
+Everything in Jive is an open-source npm package, and **every kind of package is itself a package**: an *abstract*,
+`jive-abstract-<kind>`, implements the six CI/CD hooks for that kind, owns the config schema an extending package fills
+in, and scaffolds new packages of the kind. Kinds built today include `jive-abstract-library` (npm libraries and CLIs),
+`jive-abstract-organization` (an organization's Convex server and IaC), `jive-abstract-backend-convex`,
+`jive-abstract-app-expo`, `jive-abstract-app-cloudflare-pages`, `jive-abstract-app-github-pages`,
+`jive-abstract-connector`, `jive-abstract-resource-provider`, and `jive-abstract-agentic-workflow`
+([Abstracts](/packages/abstracts/)).
 
-**Resources** are the same idea for what packages use. A **resource provider** is one kind of outside system, such as
-a package registry, offering several resource types, such as packages and orgs. A connector implements one or more
-providers for a specific system, such as npm. Repositories declare only generic resources in `package.json` (no
-connector names, account IDs, or CI manifest `selectors`), and the organization wires them to installed connectors
-(`<connector>.<id>`, falling back to the organization's default connector for that `<resource-provider>`). Under the
-2026-12-26 design, cross-resource setup—such as wiring `package-registry.package` to `git-host.repository` to create
-the package and register trusted publishing—runs via `setup` when the organization deploys, keeping abstracts such as
-`jive-abstract-library` registry-independent. Today's shipped deploy hook still runs
-`jive provision connector-package-registry @scope/name` during package CI
-([Connectors](/resources/providers/), [Provisioning](/resources/provision/)).
+**Resources** follow the same contract/implementation split. A **resource provider** defines one vendor-agnostic kind
+of outside system (`git-host`, `package-registry`, `compute`, `observability`, `static-site-host`, `task-board`,
+`domain-host`, `classifier`, `workpool`) and its typed resource IDs and operations. A **connector** (`github`, `npm`,
+`digitalocean`, `maple`, `cloudflare`, `convex`, `jira`, `typesafe`) implements that contract as an isolated Convex
+component. Workflows and packages declare only the resource provider they need, so an organization can swap vendors
+without rewriting workflows ([Connectors](/resources/providers/)).
+
+Because every workflow and connector is open source and isolated by Convex components, domain experts across
+engineering, security, support, and finance can collaborate in the open to encode best practices once—and a
+**meritocratic marketplace** lets the creators of the most useful, widely adopted workflows and connectors earn
+directly for their expertise.
 
 ## No monorepo needed
 
@@ -216,4 +224,5 @@ lockfile preparation; full multi-package **version sets** are *planned*.
 
 - Read [Organizations & Teams](/organizations/) to see how connectors, resource providers, resource groups, and team
   permissions are declared in TypeScript and reconciled on deploy.
+- Explore [Workflows](/workflows/) for BPMN compilation, graph engineering, and live activity views.
 - Browse the [API reference](/reference/) for every contract Jive's packages, CLI, daemon, and server agree on.

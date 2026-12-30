@@ -6,14 +6,14 @@
   "license": "MIT",
   "private": true,
   "scripts": {
-    "jive:cicd:build:plan": "jive-app-github-pages cicd build-plan",
-    "jive:cicd:build": "jive-app-github-pages cicd build",
-    "jive:cicd:audit": "jive-app-github-pages cicd audit",
-    "jive:cicd:deploy:plan": "jive-app-github-pages cicd deploy-plan",
-    "jive:cicd:upload-artifacts": "jive-app-github-pages cicd upload-artifacts",
-    "jive:cicd:deploy": "jive-app-github-pages cicd deploy",
+    "jive:cicd:build:plan": "jive-app-cloudflare-pages cicd build-plan",
+    "jive:cicd:build": "jive-app-cloudflare-pages cicd build",
+    "jive:cicd:audit": "jive-app-cloudflare-pages cicd audit",
+    "jive:cicd:deploy:plan": "jive-app-cloudflare-pages cicd deploy-plan",
+    "jive:cicd:upload-artifacts": "jive-app-cloudflare-pages cicd upload-artifacts",
+    "jive:cicd:deploy": "jive-app-cloudflare-pages cicd deploy",
     "dev": "astro dev",
-    "dev:schema": "jive-app-github-pages dev",
+    "dev:schema": "jive-app-cloudflare-pages dev",
     "start": "astro dev",
     "build": "astro build",
     "preview": "astro preview",
@@ -21,19 +21,23 @@
   },
   "dependencies": {
     "@astrojs/starlight": "^0.42.8",
+    "@jive-sh/workflow-platform": "6.1.0",
     "astro": "^7.2.10",
     "astro-mermaid": "^2.2.0",
+    "effect": "^4.2.3",
+    "elkjs": "^0.12.2",
     "mermaid": "^12.3.0",
     "sharp": "^0.35.3"
   },
   "jive": {
-    "app-github-pages": {
+    "app-cloudflare-pages": {
       "buildScript": "build",
       "outputDir": "dist",
-      "domain": "docs.jive.sh"
+      "domain": "docs.jive.sh",
+      "previews": true
     }
   },
   "devDependencies": {
-    "jive-abstract-app-github-pages": "^0.10.1"
+    "jive-abstract-app-cloudflare-pages": "^0.1.0"
   }
 }
