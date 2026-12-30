@@ -83,9 +83,9 @@ deploy only publishes it as a library (Alex, 2026-11-28: "the deploy of a workfl
   bundles workflow execution runtime, workflow comments, compute launching, and worker-access modules (`app/workflows`,
   `app/comments`, `app/compute`, `app/worker-access`) inside the organization Convex app. Those workflow runtime,
   comment, compute, and worker-access modules are legacy deviations being removed from `jive-abstract-organization`.
-  Nothing hands a task from one workflow to another, so a task that reaches a sub-workflow step fails there. Jive's
-  own organization installs no workflow yet
-  ([installed.ts](https://github.com/jive-sh/jive-sh-organization/blob/c3c840f5d32b8e878a51fca036b40d32b2dfe8f5/src/convex/installed.ts)).
+  Organizations declare their installed workflows in `src/index.ts` (for example in
+  [jive-sh/organization](https://github.com/jive-sh/organization/blob/main/src/index.ts)), and
+  `jive-organization cicd build` compiles the Convex component mounts and function wrappers into `dist/convex/`.
 
 ## Seeing a workflow
 
