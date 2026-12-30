@@ -105,9 +105,11 @@ events:
 - **`custom-app`** — the organization's own app; its webhook signing secret stays sealed in the organization's own
   Convex connector and the outside system posts directly to
   `https://<org-uuid>.org.jive.sh/connectors/<mount>/webhook`.
-- **`jive-app`** — a shared multi-tenant app operated by Jive; Jive holds the shared app's webhook secret on
-  `https://webhook.api.jive.sh/<connector>`, verifies incoming webhooks with declarative rules, and forwards them
-  signed with Jive's Ed25519 key to the organization's server.
+- **`jive-app`** — a shared multi-tenant app operated by Jive; `https://webhook.api.jive.sh/<connector>` holds zero
+  connector webhook secrets, enforces non-secret declarative `edgeVerify` anti-spam rules, persists raw deliveries to a
+  durable D1 outbox, and forwards them to the organization's server where the org connector verifies provider HMAC
+  signatures itself (custody for Jive-owned shared app private keys and shared webhook secrets is tracked as an open
+  follow-up design decision).
 
 See [Webhooks](/resources/webhooks/) for the full key custody model, declarative edge ingress rules, durable outbox
 delivery, and resource-provider event contract.
