@@ -31,13 +31,11 @@
   },
   "jive": {
     "app-cloudflare-pages": {
-      "buildScript": "build",
-      "outputDir": "dist",
       "domain": "docs.jive.sh",
       "previews": true
     }
   },
   "devDependencies": {
-    "jive-abstract-app-cloudflare-pages": "^0.1.0"
+    "jive-abstract-app-cloudflare-pages": "0.3.0"
   }
 }
