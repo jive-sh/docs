@@ -35,7 +35,7 @@ for connector implementations.
 | backend-host | server, deployment | jive-connector-convex, jive-connector-cloudflare |
 | task-board | board, task | jive-connector-jira |
 | compute | worker, filesystem | jive-connector-digitalocean |
-| observability | metric, monitor, log | jive-connector-maple |
+| observability | metric, monitor, log, dashboard | jive-connector-maple |
 | object-store | bucket | jive-connector-cloudflare |
 | classifier | classifier | jive-connector-typesafe |
 | skill-files | library | No connector offered yet |
@@ -154,6 +154,39 @@ pushed `gh-pages` with, and providers before 0.3.0 published a gzipped tar from 
 in an organization that disables them (`deploy_keys_enabled_for_repositories: false`, as `jive-sh` does), so both are
 gone. A deploy key a 0.9 or 0.10 connector registered stays on GitHub, titled `jive-pages-deploy:<expiry>`, until
 someone deletes it in the repository's settings.
+
+### Observability (Maple)
+
+**Built** ([`jive-resource-provider-observability`](https://github.com/jive-sh/jive-resource-provider-observability/tree/fb08fb44eab1adee67717262ac5ea80399f6fc53)
+`0.3.1`, [`jive-connector-maple`](https://github.com/jive-sh/jive-connector-maple/tree/e6bfd2df3d943be22dbddb4836048d2298470842)
+`0.4.2`). The `observability` resource provider defines four namespace-scoped resource types—all case-sensitive, with
+`namespace` as their reach segment—implemented by `jive-connector-maple` as a Convex component on the organization's own
+server:
+
+| Resource type | ID format | Permissions | CRUD & custom operations | Notes |
+| --- | --- | --- | --- | --- |
+| `metric` | `<namespace>/<name>` | `read`, `ingest` | `list`, `get`, `ingest`, `ingestBatch`, `query` | Created implicitly on ingest (`create`, `update`, and `remove` are refused). `ingestBatch` authorizes at `<namespace>` (`createdIn`); `query` supports `avg`, `sum`, `min`, `max`, `count`, `p95`, and `p99`. |
+| `monitor` | `<namespace>/<monitor>` | `read`, `write` | `create`, `get`, `list`, `update`, `remove`, `status`, `mute`, `unmute` | Supports `metric`, `log`, or provider-native `raw` queries; `windowSeconds` must be whole minutes in `60..86400`; `status` returns `ok`, `warn`, `alert`, or `noData`. |
+| `log` | `<namespace>/<stream>` | `read`, `ingest` | `list`, `get`, `ingest`, `query` | Created implicitly on ingest (`create`, `update`, and `remove` are refused). `ingest` accepts `debug`, `info`, `warn`, `error`, and `fatal` entries; `query` paginates by cursor. |
+| `dashboard` | `<namespace>/<dashboard>` | `read`, `write` | `create`, `get`, `list`, `update`, `remove` | Supports relative or absolute `timeRange`, `refreshIntervalSeconds`, collapsible/tabbed `sections`, `metric`/`promql`/`custom` `variables`, typed `widgets`, and optimistic concurrency via `expectedVersion`. Returns the live dashboard URL on every read, create, and update. |
+
+Callers invoke observability actions through the Jive CLI against the organization's server:
+
+```sh
+jive org <org> on observability.metric list --namespace cicd
+jive org <org> on observability.metric query --id cicd/ci.step.duration --from <ms> --to <ms> --aggregation p95
+jive org <org> on observability.metric ingestBatch --id cicd --input -
+jive org <org> on observability.monitor status --id prod/high-error-rate
+jive org <org> on observability.log query --id prod/api-gateway --from <ms> --to <ms> --severity error
+jive org <org> on observability.dashboard list --namespace cicd
+```
+
+`jive-connector-maple` keeps both the Maple CLI API key and its managed OTLP token source secret sealed under
+`CONNECTION_KEY` inside the organization's Convex component. Its `connection.issue` always returns `unavailable`:
+users, workflows, and CI jobs act through the organization server with zero raw Maple credentials or GitHub Actions
+secrets. See [Connecting Maple](/resources/connect/#connecting-maple) for device sign-in, US/EU regions, and required
+permissions, [CI/CD step telemetry](/packages/cicd/#step-telemetry), [Workflow step telemetry](/workflows/#workflow-step-telemetry),
+and [Observability and telemetry](/organizations/#observability-and-telemetry).
 
 ## Organization-side resource wiring and `setup`
 

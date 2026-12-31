@@ -115,3 +115,49 @@ only to `package-registry.package` through `@jive-sh/jive` ([Provisioning](/reso
 followed by `jive provision` / `packages:provision` for npm packages during package CI). The npm-specific CI route
 `app/connectors/npm-provision.ts` currently shipped in `jive-abstract-organization` is a legacy deviation being removed
 ([Organization boundary](/resources/providers/#organization-boundary-current-implementation-vs-target)).
+
+## Step telemetry
+
+**Built** ([`ci-telemetry.ts`](https://github.com/jive-sh/jive-abstract-library/blob/b885bc96a77e909a0a5107af6098de90ea540889/src/internal/public/ci-telemetry.ts),
+[`ci-step-timing.ts`](https://github.com/jive-sh/jive-abstract-library/blob/b885bc96a77e909a0a5107af6098de90ea540889/src/internal/public/ci-step-timing.ts),
+and [`command.ts`](https://github.com/jive-sh/jive-abstract-library/blob/b885bc96a77e909a0a5107af6098de90ea540889/src/internal/common/command.ts)
+in `jive-abstract-library` `0.35.0`; [`app/connectors/on.ts`](https://github.com/jive-sh/jive-abstract-organization/blob/6a20a2a2db989da7458a3e69192996cfc33958b3/app/connectors/on.ts)
+in `jive-abstract-organization` `0.96.0`).
+
+Jive's shared workflow ([`reusable-pipeline.yml`](https://github.com/jive-sh/jive/blob/90ace3df1c027a564f3660b27e8874692d63ff11/.github/workflows/reusable-pipeline.yml))
+contains **zero telemetry steps, zero vendor endpoints, and zero extra secrets**. Instead, CI/CD step metrics are emitted
+by package abstractions themselves through `jive-abstract-library`'s `makeCicdCommandFactory` / `withCiCommandTelemetry`
+and sub-step timing helpers (`withCiStepTiming` and `recordCiStepTiming`).
+
+When a hook runs in CI (`CI=true`/`1` or `GITHUB_ACTIONS=true`, unless opted out with `JIVE_CI_TELEMETRY_DISABLED=1`):
+
+1. The outermost abstraction hook sets `JIVE_CI_TELEMETRY_ACTIVE=1` (preventing double-emission when an abstract
+   delegates to `runLibraryHook`) and creates a hook-scoped NDJSON timing file at `JIVE_CI_STEP_TIMINGS_FILE`.
+2. Individual sub-steps append timings to that file—for example `build:compile`, `build:install-local`,
+   `audit:manifest`, `audit:tsc`, `audit:test`, `audit:renovate`, `audit:platform-artifact`, and custom abstract lint or
+   audit phases.
+3. On exit, the hook builds one low-cardinality batch under namespace `cicd` and pipes it to the vendor-agnostic CLI
+   command:
+
+   ```sh
+   jive org <org> on observability.metric ingestBatch --id cicd --input -
+   ```
+
+The command authenticates solely with the job's GitHub Actions OIDC token (`id-token: write`) and requires zero GitHub
+Actions secrets. On the organization server, verified CI jobs (`job` or `ci-job`) calling
+`observability.metric ingestBatch` on `cicd` through a repository binding or the organization's `observability` default
+(never an explicit `--connector` override) receive a single-call ephemeral grant scoped strictly to `metric` `cicd`
+`ingest`. Emission is strictly fail-open (15-second timeout, with JWT/bearer-redacted diagnostics written to stderr so
+stdout-parsed hooks such as `jive:cicd:build:plan` and `jive:cicd:deploy:plan` stay pure).
+
+| Metric | Kind | Unit | Measures |
+| --- | --- | --- | --- |
+| `cicd/ci.step.runs` | Counter | `1` | Count of executed CI commands and sub-steps (`value: 1` per execution) |
+| `cicd/ci.step.duration` | Histogram | `ms` | Wall-clock duration of each CI command and sub-step |
+
+Every sample carries low-cardinality attributes: `repository`, `abstraction`, `job` (`context`, `build`, `deploy`, or
+`other`), `step`, `outcome` (`success`, `failure`, or `cancelled`), `event` (`push`, `pull_request`,
+`workflow_dispatch`, or `other`), `ref_category` (`default_branch`, `branch`, `pull_request`, `tag`, or `other`), and
+`environment` on deploy hooks. See [Observability (Maple)](/resources/providers/#observability-maple) and
+[Observability and telemetry](/organizations/#observability-and-telemetry) for querying these metrics and reconciling
+CI/CD dashboards.

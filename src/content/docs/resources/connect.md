@@ -165,6 +165,74 @@ signing passkey and registers it on the provider once.
   trusted publishers, so the connector has the organization's passkey answer that page. The step is done once npm
   approves, and nothing changes at npm. Until then the account's status is `SetupIncomplete`.
 
+## Connecting Maple
+
+**Built** ([`jive-connector-maple`](https://github.com/jive-sh/jive-connector-maple/tree/e6bfd2df3d943be22dbddb4836048d2298470842)
+`0.4.2`, [`jive-resource-provider-observability`](https://github.com/jive-sh/jive-resource-provider-observability/tree/fb08fb44eab1adee67717262ac5ea80399f6fc53)
+`0.3.1`). `jive-connector-maple` connects an organization to [Maple](https://maple.dev) for `observability.metric`,
+`observability.monitor`, `observability.log`, and `observability.dashboard` resources using one-tap browser device
+sign-in ([`identity.ts`](https://github.com/jive-sh/jive-connector-maple/blob/e6bfd2df3d943be22dbddb4836048d2298470842/src/identity.ts),
+[`deviceSignIn.ts`](https://github.com/jive-sh/jive-connector-maple/blob/e6bfd2df3d943be22dbddb4836048d2298470842/src/component/deviceSignIn.ts)).
+
+1. **Declare the connector in the organization repository.** Add `jive-connector-maple` and
+   `jive-resource-provider-observability` to `package.json`, declare `maple` with `mapleIdentity` in `src/index.ts`,
+   and deploy the organization server ([Observability and telemetry](/organizations/#observability-and-telemetry)).
+2. **Connect with device sign-in.** Run `jive org <org> connect maple` as an organization owner (or connect in the Jive
+   app), optionally naming the resource types to enable:
+
+   ```sh
+   jive org <org> connect maple \
+     --resource observability.metric \
+     --resource observability.monitor \
+     --resource observability.log \
+     --resource observability.dashboard
+   ```
+
+   Jive prints the Maple verification URL and user code and polls until you approve in the browser. Before sealing the
+   connection, the connector checks `GET /api/auth/session` and refuses namespace-limited custom roles or accounts
+   missing permissions for any requested resource type. When `observability.metric` or `observability.log` is requested,
+   the connector automatically creates one reusable managed OTLP token source (`allowed_signals: ["metrics", "logs"]`)
+   and seals both the CLI API key and the source secret inside the organization's Convex component under
+   `CONNECTION_KEY`.
+
+### Regions (US and EU)
+
+`jive-connector-maple` supports both Maple regions ([`regions.ts`](https://github.com/jive-sh/jive-connector-maple/blob/e6bfd2df3d943be22dbddb4836048d2298470842/src/regions.ts)):
+
+| Region | API host | Dashboard origin | OTLP ingest host |
+| --- | --- | --- | --- |
+| `us` (default) | `https://api.maple.dev` | `https://app.maple.dev` | `https://ingest.maple.dev` |
+| `eu` | `https://api.eu.maple.dev` | `https://app.eu.maple.dev` | `https://ingest.eu.maple.dev` |
+
+To target EU hosts, set `componentEnv: { MAPLE_REGION: "eu" }` on the `maple` connector in `src/index.ts` (or set
+`MAPLE_REGION="eu"` on the component; at the component API level, `deviceSignIn.start` also accepts
+`inputs: { region: "eu" }`). The selected region is sealed alongside the connection credentials so all subsequent API,
+OTLP ingest, and disconnect calls use the same regional hosts.
+
+### Required Maple permissions and account status
+
+| Resource type | Required Maple permissions |
+| --- | --- |
+| `observability.metric` | `telemetry:read`, `sources:manage` |
+| `observability.monitor` | `telemetry:read`, `alerts:manage` |
+| `observability.log` | `telemetry:read`, `sources:manage` |
+| `observability.dashboard` | `telemetry:read`, `dashboards:edit` |
+
+An HTTP 401 response on a Maple API-key call marks the connection `SignInExpired`, cleared by signing in again. An HTTP
+401 from OTLP ingest (the managed source secret), an HTTP 403 missing scope, rate limits, outages, and timeouts leave
+the connection status unchanged.
+
+Once connected, query and manage observability resources through the CLI—for example:
+
+```sh
+jive org <org> on observability.metric list --namespace cicd
+jive org <org> on observability.monitor list --namespace prod
+jive org <org> on observability.log query --id prod/api-gateway --from <ms> --to <ms>
+jive org <org> on observability.dashboard list --namespace cicd
+```
+
+See [Observability (Maple)](/resources/providers/#observability-maple) for resource ID formats, operations, and limits.
+
 ## Account status
 
 **Built** (`jive-abstract-connector` 0.14.0+). Each connected account has a status, which `connectors:groups` returns and

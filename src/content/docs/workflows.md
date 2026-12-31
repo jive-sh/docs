@@ -100,6 +100,35 @@ one workflow's diagram in a page, laid out top to bottom like an activity diagra
 **Built as display only:** the view reads a workflow and can't change one. A diagram is edited in a BPMN editor such as
 bpmn-js, outside Jive.
 
+## Workflow step telemetry
+
+**Built** ([`src/workflows/telemetry.ts`](https://github.com/jive-sh/workflow-platform/blob/e02d48f42ee19bb1a85d9fb38c4e33bf20353447/src/workflows/telemetry.ts)
+in `@jive-sh/workflow-platform` `6.12.0`; [`app/workflows/telemetry.ts`](https://github.com/jive-sh/jive-abstract-organization/blob/6a20a2a2db989da7458a3e69192996cfc33958b3/app/workflows/telemetry.ts)
+in `jive-abstract-organization` `0.96.0`).
+
+After workflow step lifecycle transitions commit, `@jive-sh/workflow-platform` constructs low-cardinality metric batches
+in namespace `workflows` (`buildStepTelemetryMetrics`), and the organization's emitter
+(`createObservabilityStepTelemetryEmitter`) forwards them asynchronously to the organization's connected
+`observability.metric` connector (`ingestBatch`) under a single-call ephemeral grant (`organization:workflow-telemetry`).
+Target connection selection follows the same precedence as `connectors:on`: explicit workflow binding, unique workflow
+resource binding, organization `observability` default, or the first active connector implementing
+`observability.metric` `ingestBatch`. Emission is vendor-agnostic and strictly fail-open so missing connectors,
+disconnected accounts, or observability outages never block or fail workflow steps.
+
+| Metric | Kind | Unit | Measures |
+| --- | --- | --- | --- |
+| `workflows/workflow.step.wait_duration` | Histogram | `ms` | Time a step spent waiting in queue, waiting to retry, or waiting for external input (`wait_kind`: `queue`, `retry`, or `input`) |
+| `workflows/workflow.step.waits` | Counter | `1` | Count of step wait transitions (`outcome`: `started`, `resumed`, or `withdrawn`) |
+| `workflows/workflow.step.duration` | Histogram | `ms` | Active step execution duration (`attempt_kind`: `initial` or `retry`) |
+| `workflows/workflow.step.runs` | Counter | `1` | Count of finished step executions (`outcome`: `completed`, `failed`, `outside_failed`, `lease_expired`, or `withdrawn`) |
+
+All workflow step metrics carry bounded, low-cardinality attributes: `organization`, `workflow`, `step_id`, `step_kind`,
+and `outcome`, plus `wait_kind` and optional `input_event` on wait metrics, `attempt_kind` and optional `end_state` on
+execution metrics, and optional `worker_kind` (`compute` or `managed`), `device`, and `model`. Ephemeral compute worker
+IDs (`compute:<pool>/<id>`) collapse to `device: "compute"` to prevent unbounded cardinality. See
+[Observability (Maple)](/resources/providers/#observability-maple) and
+[Observability and telemetry](/organizations/#observability-and-telemetry).
+
 ## Editing a workflow
 
 **Direction** (Alex, 2026-11-27; not built). Workflows get a UI that resembles BPMN diagrams, is edited the way a design

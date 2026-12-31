@@ -285,6 +285,96 @@ Who may approve or deny a challenge depends on the caller category:
 > **CI actions (planned follow-up):** Declarative 2FA configuration for CI pipeline actions is not yet wired and is a
 > planned follow-up, expected to integrate with GitHub Actions human approvals and environments.
 
+## Observability and telemetry
+
+An organization connects an observability connector such as `jive-connector-maple` once in `src/index.ts`, grants team
+access to metrics and dashboards through `observability`, and can pair organization Convex extensions with that
+connector to track Convex deployment usage and reconcile dashboards from code.
+
+### Wiring observability resources and grants
+
+**Built** ([`jive-sh/organization`](https://github.com/jive-sh/organization/blob/ee94bc1946e65a8a45999e0e7418796739f919d7/src/index.ts)
+`0.59.0`). Declare the `maple` connector (`mapleIdentity`), wrap `observability` from
+`jive-resource-provider-observability`, and attach `metric`, `monitor`, `log`, or `dashboard` permissions to teams:
+
+```ts
+import { mapleIdentity } from "jive-connector-maple";
+import { observability } from "jive-resource-provider-observability";
+
+export const maple = connector({
+  ...CONNECTOR_SPEC_DEFAULTS,
+  mount: "maple",
+  identity: mapleIdentity,
+});
+
+export const observabilityProvider = resourceProvider(observability);
+
+export const observabilityMetrics = observabilityProvider.resource("metric", { connector: maple, id: "*" });
+export const observabilityDashboards = observabilityProvider.resource("dashboard", { connector: maple, id: "*" });
+
+// Inside defineTeam({ ... }):
+// observabilityProvider.permissions.metric.read(observabilityMetrics)
+// observabilityProvider.grant(observabilityDashboards, ["read", "write"])
+```
+
+Once connected ([Connecting Maple](/resources/connect/#connecting-maple)), team members query metrics and manage
+dashboards through `jive org <org> on observability.*`, while [CI/CD step telemetry](/packages/cicd/#step-telemetry)
+(`cicd/ci.step.*`) and [workflow step telemetry](/workflows/#workflow-step-telemetry) (`workflows/workflow.step.*`)
+ingest automatically into the organization's bound `observability.metric` connector under ephemeral single-call grants.
+
+### Convex usage telemetry (`jive.convex.*`)
+
+**Built** in `jive-sh/organization` `0.59.0` via organization Convex extensions (`maybeExtensions`:
+[`convexTelemetry.ts`](https://github.com/jive-sh/organization/blob/ee94bc1946e65a8a45999e0e7418796739f919d7/src/extensions/convexTelemetry.ts),
+[`convexTelemetryModel.ts`](https://github.com/jive-sh/organization/blob/ee94bc1946e65a8a45999e0e7418796739f919d7/src/extensions/convexTelemetryModel.ts),
+and [`crons.ts`](https://github.com/jive-sh/organization/blob/ee94bc1946e65a8a45999e0e7418796739f919d7/src/extensions/crons.ts)).
+
+Every 5 minutes, a fail-open cron (`convexTelemetry:collectAndEmit`) reads current-month usage across every cloud
+deployment in the organization's connected Convex team (`backendHostConvex` `usage:teamUsage`) and emits a batch into
+the organization's namespace (`<org>`) through `maple` `metrics:ingestBatch` under a single-call ephemeral grant. Stored
+deployment snapshots (`convexUsageSnapshots`) advance only after Maple accepts the batch, so transient outages preserve
+exact deltas, and UTC calendar-month rollovers compute the new month's delta without a false spike.
+
+For each Convex usage metric, the emitter produces three series (tagged with `deployment`, `project`, `organization`,
+`environment`, and `seed_status`):
+
+| Series suffix | Kind | Measures |
+| --- | --- | --- |
+| `<stem>.monthly_total` | Gauge | Cumulative UTC calendar-month total |
+| `<stem>.interval_delta` | Counter | Non-negative increment since the previous accepted snapshot |
+| `<stem>.rate_per_hour` | Gauge | Instantaneous hourly burn rate (`delta / elapsedHours`) for spike alerting |
+
+Known Convex usage metrics map to deterministic `jive.convex.*` stems: `jive.convex.database_io_gb`,
+`jive.convex.function_calls`, `jive.convex.data_egress_gb`, `jive.convex.query_mutation_compute_gb_hours`,
+`jive.convex.action_compute_convex_gb_hours`, `jive.convex.action_compute_cpu_gb_hours`,
+`jive.convex.action_compute_node_js_gb_hours`, `jive.convex.search_query_gb`, and
+`jive.convex.ai_gateway_cost_dollars`. Each run also emits `jive.convex.scrape.deployments_total` (gauge, attributes
+`organization` and `status: "ok" | "error"`) so unavailable deployments surface visibly.
+
+### Declarative Maple dashboards
+
+**Built** in `jive-sh/organization` `0.59.0`
+([`observabilityDashboardSpec.ts`](https://github.com/jive-sh/organization/blob/ee94bc1946e65a8a45999e0e7418796739f919d7/src/extensions/observabilityDashboardSpec.ts),
+[`convexTelemetry.ts`](https://github.com/jive-sh/organization/blob/ee94bc1946e65a8a45999e0e7418796739f919d7/src/extensions/convexTelemetry.ts),
+and [`crons.ts`](https://github.com/jive-sh/organization/blob/ee94bc1946e65a8a45999e0e7418796739f919d7/src/extensions/crons.ts)).
+
+Dashboards are defined as typed `DashboardSpec` objects (`jive-resource-provider-observability`) in version-controlled
+TypeScript and reconciled hourly by `convexTelemetry:syncDashboards` (or on demand for one dashboard key via
+`convexTelemetry:syncDashboard`):
+
+- **Hash-gated idempotency:** Each spec's SHA-256 digest (`specHash`) is recorded in `observabilityDashboards`; unchanged
+  specs skip Maple API calls completely.
+- **Safe updates and fail-open behavior:** Updates pass `expectedVersion` for optimistic concurrency, fall back to
+  tag-based discovery if a dashboard was recreated or modified out of band, use single-call ephemeral grants, and fail
+  open if Maple is disconnected or `observability.dashboard` is not enabled on the connection.
+
+`jive-sh/organization` reconciles two managed dashboards:
+
+| Dashboard key | Namespace | Covers |
+| --- | --- | --- |
+| `cicd-pipeline-metrics` | `cicd` | CI/CD wall-clock time, average step durations, run counts, and failure rates across steps, repositories, and abstractions (`cicd/ci.step.*`) |
+| `jive-observability` | `<org>` | Unified three-stream overview combining Convex deployment spend, I/O, and compute (`jive.convex.*`), CI pipeline timings (`cicd/ci.step.*`), and workflow step wait, input, and execution durations (`workflows/workflow.step.*`) |
+
 ## CI/CD validation and deployment
 
 An organization repository uses the standard six [CI/CD hooks](/packages/cicd/) supplied by
