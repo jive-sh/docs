@@ -135,7 +135,7 @@ Organizations that need custom Convex tables, HTTP routes, or module overrides b
 `maybeExtensions` in `createOrganization` pointing at a local directory (for example `src/extensions/`), which
 `jive-organization cicd build` merges cleanly into `dist/convex/` without bringing back boilerplate platform files.
 Organizations that configure `maybeDependencies` (`OrganizationDependenciesConfig`) can also opt into
-`verifyPublicSourceHead` (boolean, default `false`, `jive-abstract-organization` `0.107.0+`).
+`verifyPublicSourceHead` (boolean, default `false`, `jive-abstract-organization` `0.108.0+`).
 
 Notice how values flow directly as TypeScript constants:
 
