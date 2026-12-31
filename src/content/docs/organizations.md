@@ -271,8 +271,9 @@ Declarative 2FA rules always **fail closed** at runtime:
    - `twoFactor:listPending` lists unexpired pending challenges visible to the caller via the `by_org_status_expires`
      index (`["organization", "status", "expiresAt"]`), avoiding unbounded table scans and expired rows (alongside
      `twoFactor:getChallenge` and `twoFactor:listRules`).
-   - `twoFactor:approve` approves a pending challenge after cryptographically verifying a fresh WebAuthn/passkey
-     assertion (or a configured `maybeVerifyProof` override).
+   - `twoFactor:approve` is a Convex **`action`** (backed by atomic internal `_prepareApprove`, `_expireChallenge`, and
+     `_commitApprove` helpers exported in generated `dist/convex/twoFactor.ts`) that approves a pending challenge after
+     cryptographically verifying a fresh WebAuthn/passkey assertion (or a configured `maybeVerifyProof` override).
    - `twoFactor:deny` rejects a pending challenge so the action cannot proceed under it.
 3. **Single-use consumption, expiry, and denial cooldown.** Retrying the guarded action once approved atomically marks
    the challenge `consumed` and proceeds. Challenges transition from `pending` to `approved` → `consumed`, or
@@ -291,21 +292,36 @@ Who may approve or deny a challenge depends on the caller category:
 
 ### Cryptographic WebAuthn verification and passkey sync
 
-**Built** in `jive-abstract-organization` `0.99.0`. By default, `twoFactor:approve` performs WebAuthn Level 3 §7.2
-cryptographic assertion verification in Web Crypto for `method: "passkey"` and `"webauthn"` (accepted via
-`verification.assertion` or a JSON-encoded `verification.proof`):
+**Built** in `jive-abstract-organization` `0.99.0` (with Convex `action`-based `twoFactor:approve` and Android passkey
+origins in `0.101.0`). By default, `twoFactor:approve` performs WebAuthn Level 3 §7.2 cryptographic assertion
+verification in Web Crypto for `method: "passkey"` and `"webauthn"` (accepted via `verification.assertion` or a
+JSON-encoded `verification.proof`):
 
+- **Action + atomic internal helpers (`0.101.0+`):** `twoFactor:approve` runs as a Convex **`action`** backed by three
+  internal functions exported in generated `dist/convex/twoFactor.ts`: `_prepareApprove` (internal query validating
+  caller authority, challenge state, bound challenge, and synced passkey lookup), `_expireChallenge` (internal mutation
+  marking expired pending challenges), and `_commitApprove` (internal mutation that atomically re-verifies existence,
+  caller authority, pending status, expiry, `challengeNonce`/`argsHash`/`webAuthnChallenge` immutability, and passkey
+  registration before committing approval).
 - **Local passkey verification via `sessionSync`:** `@jive-sh/server` `0.83.0+` syncs each member's public passkey
   credentials (`credentialId` and COSE/SPKI `publicKey`) over the signed `POST /jive/session-sync` endpoint
   (`upsert`/`snapshot` session `passkeys` and `syncPasskeys` events) into the organization's `syncedPasskeys` table
   (indexed by `by_organization_account` and `by_organization_credential`). `twoFactor:approve` looks up the approving
-  account's key locally with zero network round-trip (or through an optional `maybeLookupPasskeys` override).
+  account's key locally from `syncedPasskeys` (or through an optional `maybeLookupPasskeys` override) with zero
+  passkey-lookup network round-trips.
 - **Cryptographic assertion checks:** verifies constant-time credential ID match (and `rawId` when present),
   `clientDataJSON` (`type === "webauthn.get"`, constant-time `challenge` match against the bound `webAuthnChallenge`,
   allowed `origin`, and `crossOrigin !== true`), `authenticatorData` (≥ 37 bytes, `SHA-256(rpId)` prefix, User Present
   `UP`, and User Verified `UV` when `requireUserVerification` is `true`), and the signature over
   `authenticatorData || SHA-256(clientDataJSON)` for **ES256**, **RS256**, and **Ed25519** keys encoded as
   **COSE_Key** or **SPKI**.
+- **Android passkey origins (`android:apk-key-hash:<hash>`, `0.101.0+`):** when an assertion's `clientDataJSON` claims
+  an Android origin (`android:apk-key-hash:<hash>`), `twoFactor:approve` fetches `${origin}/.well-known/assetlinks.json`
+  for each configured `http(s)://` origin in `expectedOrigins` (or the `ASSET_LINKS_URL` environment variable override
+  when set; injectable via `maybeFetchAssetLinks`), and accepts **only** `android_app` statements granted
+  `delegate_permission/common.get_login_creds` (failing closed if Digital Asset Links cannot be fetched or parsed).
+  Android assertions undergo the exact same `rpId` hash, bound `webAuthnChallenge`, `UP`/`UV`, signature, and
+  approving-account passkey ownership checks. Browser ceremonies perform **zero outbound fetches**.
 - **Relying-party defaults and overrides:** deployment defaults resolve `TWO_FACTOR_WEBAUTHN_RP_ID`,
   `TWO_FACTOR_WEBAUTHN_ORIGINS` (comma-separated), or `WEBSITE_DOMAIN`, falling back to `rpId: "jive.sh"`,
   `expectedOrigins: ["https://jive.sh"]`, and `requireUserVerification: true` (overridable programmatically via
@@ -329,16 +345,17 @@ Every 2FA approval is cryptographically bound to the exact action payload and th
   `functionName`, `step`, `argsHash`, and `expiresAt`.
 
 To keep approval prompts accurate without trusting caller-supplied descriptions or exposing secrets,
-`twoFactor:listPending`, `twoFactor:getChallenge`, and `two_factor_required` responses include server-generated
-approval screen fields:
+`TwoFactorChallengeSummary` responses (`twoFactor:listPending`, `twoFactor:getChallenge`, `twoFactor:approve`, and
+`twoFactor:deny`) and `two_factor_required` responses include server-generated approval screen fields:
 
 | Field | Description |
 | --- | --- |
-| `changeSummary` | Server-generated plain-English, secret-free summary of the action arguments (≤ 200 chars; sensitive keys such as `secret`, `token`, `password`, `passwd`, `key`, `auth`, `cookie`, `credential`, `private`, `bearer`, `signature`, and `proof` are omitted and counted as redacted) |
+| `changeSummary` | Server-generated plain-English, secret-free summary of the action (≤ 200 chars): renders contextual human sentences for common resource actions (such as merging or opening pull requests, creating or deleting branches, creating or publishing releases, updating resource settings, creating or deleting resources, and running/deploying/launching/triggering targets) and falls back cleanly to sanitized action arguments; sensitive keys such as `secret`, `token`, `password`, `passwd`, `key`, `auth`, `cookie`, `credential`, `private`, `bearer`, `signature`, and `proof` are omitted and counted as redacted |
 | `actionLabel` | Plain human-readable action label (for example `"Commit source"` for `commitSource`) |
 | `resourceTypeLabel` | Plain human-readable resource type label (prefers the connector schema `label`, for example `"Repository"`) |
 | `targetLabel` | Clear human-readable target label (declared resource name or concrete instance ID, or `"All <plural>"` / `"Organization-wide (<connectorMount>)"`—never raw `"*"`) |
 | `deviceId` | Optional originating device ID from `syncedSessions` for human requests |
+| `serverNow` | Server epoch timestamp (`number`, in milliseconds) returned on `TwoFactorChallengeSummary` alongside `expiresAt` so mobile and web clients can compute accurate expiry countdowns regardless of local device clock skew |
 | `challengeNonce` | 32-byte cryptographically random base64url nonce bound to the challenge |
 | `webAuthnChallenge` | Bound `jive-2fa-v1:` WebAuthn challenge digest for the calling approver (included on `listPending` and `getChallenge`, and on `two_factor_required` for self-approving human callers) |
 | `argsHash` | Canonical SHA-256 hex digest of the action's arguments (excluding `sessionToken` and `twoFactorApprovalId`) |
@@ -449,7 +466,9 @@ Compiles `src/index.ts` into the deployable Convex app under `dist/` (`dist/conv
   (`maybeWorkers`, `maybeCompute`, `maybeRepositoryAccounts`, `maybeDependencies`, `comments`, `proposals`,
   `maybeExtensions`).
 - Emits the Convex app config, schema (including `twoFactorTables` and `sessionSyncTables` with `syncedPasskeys`), HTTP
-  router, and platform function modules under `dist/convex/`—including `dist/convex/twoFactor.ts` and
+  router, and platform function modules under `dist/convex/`—including `dist/convex/twoFactor.ts` (exporting
+  `listRules`, `listPending`, `getChallenge`, the `approve` action, `deny`, and internal `_prepareApprove`,
+  `_expireChallenge`, `_commitApprove`, and `_recordOrConsume` helpers) and
   `twoFactorAuth(organizationDefinition.twoFactorPolicy)` wired into `connectors` and `workflows`—while keeping
   `dist/convex/convex.config.ts` fast by omitting workflow step imports.
 - Copies any custom extension modules configured via `maybeExtensions` into `dist/convex/`.
