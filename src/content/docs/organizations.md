@@ -263,17 +263,24 @@ Declarative 2FA rules always **fail closed** at runtime:
 
 1. **Challenge issued on unapproved call.** When a matching `human` or `agent` action runs without a fresh approval,
    the organization server refuses to execute the connector call, stores a pending challenge in `twoFactorChallenges`
-   (default 10-minute TTL) fingerprinted to the caller, target resource, permission, function name, and (for agents)
-   workflow run, and returns `{ status: "two_factor_required", challengeId, ... }`.
+   (default 10-minute TTL, `DEFAULT_TWO_FACTOR_CHALLENGE_TTL_MS`), and returns
+   `{ status: "two_factor_required", challengeId, ... }`. Each challenge is fingerprinted to the caller, target
+   resource, permission, function name, exact argument digest (`argsHash`), and (for agents) workflow, `step`, and run.
 2. **Review and verify via `twoFactor` functions.** Pending challenges are inspected and decided through the generated
    `twoFactor` Convex module (`dist/convex/twoFactor.ts`):
-   - `twoFactor:listPending` lists unexpired pending challenges visible to the caller (alongside
+   - `twoFactor:listPending` lists unexpired pending challenges visible to the caller via the `by_org_status_expires`
+     index (`["organization", "status", "expiresAt"]`), avoiding unbounded table scans and expired rows (alongside
      `twoFactor:getChallenge` and `twoFactor:listRules`).
-   - `twoFactor:approve` approves a pending challenge after checking a fresh 2FA verification proof (`method`:
-     `"passkey"`, `"webauthn"`, or `"totp"`, with a non-empty `proof`).
+   - `twoFactor:approve` approves a pending challenge after cryptographically verifying a fresh WebAuthn/passkey
+     assertion (or a configured `maybeVerifyProof` override).
    - `twoFactor:deny` rejects a pending challenge so the action cannot proceed under it.
-3. **Single-use consumption on retry.** Retrying the guarded action once approved atomically marks the challenge
-   `consumed` and proceeds. Consumed, expired, denied, or mismatched approvals cannot be replayed.
+3. **Single-use consumption, expiry, and denial cooldown.** Retrying the guarded action once approved atomically marks
+   the challenge `consumed` and proceeds. Challenges transition from `pending` to `approved` → `consumed`, or
+   terminally to `denied` or `expired` (pending and approved rows whose `expiresAt <= now` transition to `"expired"` on
+   `approve`, `deny`, or retry). Consumed, expired, denied, or mismatched approvals cannot be replayed. After a
+   challenge is denied, retrying the exact same fingerprinted action fails closed without reopening a new pending
+   challenge during the 15-minute denial cooldown (`DEFAULT_TWO_FACTOR_DENIAL_COOLDOWN_MS`, configurable via
+   `twoFactorAuth`), protecting approvers from retry spam.
 
 Who may approve or deny a challenge depends on the caller category:
 
@@ -281,6 +288,60 @@ Who may approve or deny a challenge depends on the caller category:
 | --- | --- |
 | `human` | The requesting person (`account:<id>`) or an organization `admin` (`*`) |
 | `agent` | An organization `admin` (`*`), or a member with `workflows:manage` or `connectors:manage` |
+
+### Cryptographic WebAuthn verification and passkey sync
+
+**Built** in `jive-abstract-organization` `0.99.0`. By default, `twoFactor:approve` performs WebAuthn Level 3 §7.2
+cryptographic assertion verification in Web Crypto for `method: "passkey"` and `"webauthn"` (accepted via
+`verification.assertion` or a JSON-encoded `verification.proof`):
+
+- **Local passkey verification via `sessionSync`:** `@jive-sh/server` `0.83.0+` syncs each member's public passkey
+  credentials (`credentialId` and COSE/SPKI `publicKey`) over the signed `POST /jive/session-sync` endpoint
+  (`upsert`/`snapshot` session `passkeys` and `syncPasskeys` events) into the organization's `syncedPasskeys` table
+  (indexed by `by_organization_account` and `by_organization_credential`). `twoFactor:approve` looks up the approving
+  account's key locally with zero network round-trip (or through an optional `maybeLookupPasskeys` override).
+- **Cryptographic assertion checks:** verifies constant-time credential ID match (and `rawId` when present),
+  `clientDataJSON` (`type === "webauthn.get"`, constant-time `challenge` match against the bound `webAuthnChallenge`,
+  allowed `origin`, and `crossOrigin !== true`), `authenticatorData` (≥ 37 bytes, `SHA-256(rpId)` prefix, User Present
+  `UP`, and User Verified `UV` when `requireUserVerification` is `true`), and the signature over
+  `authenticatorData || SHA-256(clientDataJSON)` for **ES256**, **RS256**, and **Ed25519** keys encoded as
+  **COSE_Key** or **SPKI**.
+- **Relying-party defaults and overrides:** deployment defaults resolve `TWO_FACTOR_WEBAUTHN_RP_ID`,
+  `TWO_FACTOR_WEBAUTHN_ORIGINS` (comma-separated), or `WEBSITE_DOMAIN`, falling back to `rpId: "jive.sh"`,
+  `expectedOrigins: ["https://jive.sh"]`, and `requireUserVerification: true` (overridable programmatically via
+  `maybeWebAuthn`).
+- **Custom and TOTP verifiers (`maybeVerifyProof`):** when `maybeVerifyProof` is unset (`Option.none()`), `"totp"`
+  fails closed. Organizations requiring TOTP or a custom verifier can pass `maybeVerifyProof` to
+  `twoFactorFunctions(...)`, receiving
+  `{ organization, account, challengeId, challengeNonce, webAuthnChallenge, argsHash, verification }`.
+
+### Exact-change binding and approval screen payload
+
+Every 2FA approval is cryptographically bound to the exact action payload and the approving account:
+
+- **`argsHash` and `step` binding:** `argsHash` is the lowercase hex SHA-256 digest of the canonical JSON (recursively
+  sorted keys) of the action's arguments excluding auth/approval transport fields (`sessionToken`,
+  `twoFactorApprovalId`). Both `argsHash` and `step` are part of the challenge `fingerprint`, preventing replay across
+  different argument payloads, workflow steps, or runs.
+- **Bound `webAuthnChallenge`:** derived as `base64url(SHA-256("jive-2fa-v1:" + canonicalJson(...)))`, domain-separated
+  with `jive-2fa-v1:` and binding `organization`, `challengeId`, `challengeNonce` (32-byte random base64url nonce),
+  `actor`, `requestedBy`, `approverAccountId`, `provider`, `resourceType`, `connectorMount`, `instance`, `permission`,
+  `functionName`, `step`, `argsHash`, and `expiresAt`.
+
+To keep approval prompts accurate without trusting caller-supplied descriptions or exposing secrets,
+`twoFactor:listPending`, `twoFactor:getChallenge`, and `two_factor_required` responses include server-generated
+approval screen fields:
+
+| Field | Description |
+| --- | --- |
+| `changeSummary` | Server-generated plain-English, secret-free summary of the action arguments (≤ 200 chars; sensitive keys such as `secret`, `token`, `password`, `passwd`, `key`, `auth`, `cookie`, `credential`, `private`, `bearer`, `signature`, and `proof` are omitted and counted as redacted) |
+| `actionLabel` | Plain human-readable action label (for example `"Commit source"` for `commitSource`) |
+| `resourceTypeLabel` | Plain human-readable resource type label (prefers the connector schema `label`, for example `"Repository"`) |
+| `targetLabel` | Clear human-readable target label (declared resource name or concrete instance ID, or `"All <plural>"` / `"Organization-wide (<connectorMount>)"`—never raw `"*"`) |
+| `deviceId` | Optional originating device ID from `syncedSessions` for human requests |
+| `challengeNonce` | 32-byte cryptographically random base64url nonce bound to the challenge |
+| `webAuthnChallenge` | Bound `jive-2fa-v1:` WebAuthn challenge digest for the calling approver (included on `listPending` and `getChallenge`, and on `two_factor_required` for self-approving human callers) |
+| `argsHash` | Canonical SHA-256 hex digest of the action's arguments (excluding `sessionToken` and `twoFactorApprovalId`) |
 
 > **CI actions (planned follow-up):** Declarative 2FA configuration for CI pipeline actions is not yet wired and is a
 > planned follow-up, expected to integrate with GitHub Actions human approvals and environments.
@@ -387,9 +448,10 @@ Compiles `src/index.ts` into the deployable Convex app under `dist/` (`dist/conv
 - Extracts your declared connectors, workflows, resources, teams, `twoFactor` rules, and optional runtime capabilities
   (`maybeWorkers`, `maybeCompute`, `maybeRepositoryAccounts`, `maybeDependencies`, `comments`, `proposals`,
   `maybeExtensions`).
-- Emits the Convex app config, schema (including `twoFactorTables`), HTTP router, and platform function modules under
-  `dist/convex/`—including `dist/convex/twoFactor.ts` and `twoFactorAuth(organizationDefinition.twoFactorPolicy)` wired
-  into `connectors` and `workflows`—while keeping `dist/convex/convex.config.ts` fast by omitting workflow step imports.
+- Emits the Convex app config, schema (including `twoFactorTables` and `sessionSyncTables` with `syncedPasskeys`), HTTP
+  router, and platform function modules under `dist/convex/`—including `dist/convex/twoFactor.ts` and
+  `twoFactorAuth(organizationDefinition.twoFactorPolicy)` wired into `connectors` and `workflows`—while keeping
+  `dist/convex/convex.config.ts` fast by omitting workflow step imports.
 - Copies any custom extension modules configured via `maybeExtensions` into `dist/convex/`.
 
 ### `jive-organization cicd audit`
