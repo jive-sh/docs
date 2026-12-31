@@ -1,16 +1,19 @@
 ---
 title: Jive
-description: What if Pulumi, Renovate, Nx, Okta, and Bifrost had a baby? Jive automates infrastructure, dependencies, security, and every business process through durable agentic workflows.
+description: Land thousands of commits and command thousands of concurrent agents per day without a single steering prompt. Optimize token spend toward zero and quality toward perfection with durable workflows and zero-credential infrastructure.
 template: splash
 hero:
-  title: A developer's best friend, or worst enemy
-  tagline: Like if Pulumi, Renovate, Nx, Okta, and Bifrost had a baby. Jive unifies declarative org & resource IaC, dependency orchestration, multi-repo workspaces, team-based zero-credential security, and a personalized agent for every organization—automating work from high-level strategy down to the minutiae.
+  title: The agent that gets you off agents
+  tagline: Land thousands of commits and command thousands of concurrent agents per day—without a single steering prompt. Optimize token spend toward zero and quality toward perfection by turning recurring work into durable, deterministic workflows backed by zero-credential infrastructure.
   actions:
     - text: Introduction
       link: /introduction/
       icon: right-arrow
     - text: Organizations & Teams
       link: /organizations/
+      variant: minimal
+    - text: Workflows
+      link: /workflows/
       variant: minimal
     - text: API reference
       link: /reference/
@@ -21,106 +24,152 @@ hero:
       variant: minimal
 ---
 
-import { Card, CardGrid, Badge } from '@astrojs/starlight/components';
+import { Card, CardGrid } from '@astrojs/starlight/components';
+import WorkflowShowcase from '../../components/WorkflowShowcase.astro';
 
-## Five platforms in one coherent model
+## Start with a conversation. Graduate to permanent workflows.
 
-Think of Jive as what happens when **Pulumi, Renovate, Nx, Okta, and Bifrost** are designed as a single system from day one:
+Most agent tools keep work trapped inside open-ended prompt loops forever—burning tokens, drifting in quality, and
+demanding broad API keys just to get started. Jive works in the opposite direction.
+
+Every organization can expose its own **model provider API** backed by a default Jive workflow. Point any chat
+interface, editor, or agent framework at your organization's Jive endpoint and just talk to it—scoped automatically to
+your team's permissions and live org context. As you work together, Jive actively identifies repeating patterns and
+automation opportunities across your company, proposes structured designs, and **creates permanent, versioned
+workflows** that compile the agent out of the loop wherever deterministic code can do the job—keeping lightweight
+classifiers and bounded models only where judgment is genuinely required.
+
+- **Optimize token spend toward zero:** Routine paths execute as deterministic TypeScript with zero LLM calls; frontier
+  models wake up only on genuinely ambiguous or high-risk branches.
+- **Optimize quality toward perfection:** Every step is typed, durable, retried on failure, and measured for latency,
+  cost, and accuracy—what must happen is enforced by the graph, not hoped for from a prompt.
+- **Never repeat the same correction twice:** When an output is wrong, you fix the workflow step, classifier, or skill
+  that produced it once—never patching ad-hoc in chat—so every future run across your organization permanently inherits
+  the improvement.
+
+## Everything is a workflow — across every domain
+
+In Jive, every automated process shares one uniform primitive at every depth: typed steps (`code`, lightweight
+`decision` classifiers, bounded `agent` calls, `human` approval gates, or nested sub-workflows), durable queues on
+every line, explicit step budgets, and auditable resource effects. Whether it's reviewing pull requests, rolling out
+dependencies across a polyrepo, triaging customer support, or reconciling finance ledgers, the same engine runs it.
+
+<WorkflowShowcase />
+
+## Build in the open — a meritocratic marketplace for expertise
+
+Every Jive workflow, connector, resource provider, and abstract is an open-source package. Instead of every company
+rebuilding the same brittle scripts and prompts behind closed doors, domain experts across engineering, security,
+support, finance, and operations can collaborate in the open to encode real best practices into reusable, auditable
+workflows.
+
+Because workflows compile against vendor-agnostic resource contracts, a workflow authored by a top security engineer or
+finance operator works across organizations out of the box—powering a **meritocratic marketplace** where the creators
+of the most useful, battle-tested workflows and connectors earn directly for their expertise.
+
+## Run an entire software company on one control plane
+
+Workflows only become truly autonomous when the underlying identity, infrastructure, repositories, and dependencies
+actually compose. Jive unifies the operational backbone required to run an entire software company end-to-end:
 
 <CardGrid>
-  <Card title="Declarative org & resource IaC (Pulumi)" icon="add-document">
-    Declare connectors, resource providers, resource groups, and teams in TypeScript. Each deploy validates your
-    [organization definition](/organizations/) and reconciles live grants and resources automatically—no dashboard
-    clicking.
+  <Card title="Zero-credential IAM & sealed connectors" icon="approve-check">
+    Declare connectors, workflows, resource providers, resource groups, and teams in TypeScript
+    ([`src/index.ts`](/organizations/), compiled into `dist/convex/` at build time), while user records and `0..N` team
+    memberships live dynamically in your org's Convex server. Join a team and immediately inherit every permission you
+    need; leave and access stops. People sign in with passkeys, CI with GitHub OIDC, and workers with scoped
+    sessions—credentials stay sealed inside your org's Convex connectors, never on developer laptops or in repository
+    secrets.
   </Card>
-  <Card title="Dependency orchestration (Renovate)" icon="random">
-    Automated version pinning, tracked lockfile preparation, and coordinated updates keep independent packages moving
-    in lockstep without manual PR churn.
+  <Card title="Declarative infrastructure & provisioning" icon="add-document">
+    Each deploy validates your organization definition, reconciles live grants automatically, and ensures what you
+    deploy to exists—the npm package, the Convex deployment, the repository, the DNS record, the cloud compute pool—with
+    zero dashboard clicking.
   </Card>
-  <Card title="Multi-repo workspaces & pipelines (Nx)" icon="seti:git">
-    Keep every package in its own repository while developing in one linked checkout and shipping through shared
-    [abstracts](/packages/abstracts/) with zero hand-written CI YAML.
+  <Card title="Polyrepo workspaces & zero-YAML CI" icon="seti:git">
+    Keep every library, app, server, connector, resource provider, and workflow in its own repository and version while
+    developing in one linked local checkout (`jive init` / `jive load`). Extend an [abstract](/packages/abstracts/) and
+    get a complete build, audit, plan, and deploy pipeline plus an editor-completed config schema—no hand-written CI
+    YAML.
   </Card>
-  <Card title="Team-based identity & sealed credentials (Okta)" icon="approve-check">
-    Sign in with a passkey and inherit every permission your teams hold immediately. Credentials stay sealed inside the
-    organization's Convex connectors and keychain—never on developer laptops.
+  <Card title="Automated dependency orchestration" icon="random">
+    Exact version pinning, tracked lockfile preparation through your git host connector, and coordinated multi-repo
+    rollouts (inspired by Amazon's Brazil version sets) keep independent packages moving in lockstep without manual PR
+    churn or monorepo lock-in.
   </Card>
-  <Card title="Per-org model provider & agent (Bifrost)" icon="rocket">
-    Every organization gets its own personalized agent: a dedicated model provider API per organization backed by a
-    default workflow for incoming chat interface messages.
+  <Card title="Durable cloud compute & org-owned inference" icon="rocket">
+    Workflows run durably on Convex with ephemeral cloud compute workers so automation keeps running after laptops
+    close. Expose any workflow as an inference API per organization, making Jive complementary to any chat UI, IDE, or
+    agent framework.
+  </Card>
+  <Card title="Vendor-agnostic resource providers" icon="puzzle">
+    Workflows and packages call typed [resource provider contracts](/resources/providers/) (`git-host`, `compute`,
+    `observability`, `package-registry`, `static-site-host`, `task-board`, `domain-host`), never hardcoded vendor SDKs.
+    Swap GitHub, npm, DigitalOcean, Cloudflare, Convex, Jira, or Maple underneath without rewriting a single workflow.
   </Card>
 </CardGrid>
 
-## The missing piece in the developer's toolset
+## Secure by design
 
-Another framing: Jive is a complementary tool in the same philosophical line as **Bun** and **Convex**—streamlined,
-batteries-included, convention-over-configuration tools that replace sprawling glue code with one cohesive layer per
-concern.
+Installing workflows and connectors written by different authors across an open ecosystem only works when isolation is
+enforced by the runtime, not by blind trust. Jive builds directly on **Convex component isolation** so you can compose
+third-party code safely inside one organization:
+
+<CardGrid>
+  <Card title="Convex component isolation" icon="approve-check">
+    Every connector and workflow mounts as its own isolated Convex component with private tables and storage. Code from
+    different authors can never read another component's database, secrets, or state unless explicitly passed through a
+    typed interface.
+  </Card>
+  <Card title="No keys on developer laptops—or in CI" icon="open-book">
+    Credentials stay sealed inside their owning connector component. People sign in with a passkey, CI signs in with
+    GitHub OIDC, and joining or leaving a team grants or revokes access immediately—with zero `.env` tokens on laptops
+    or long-lived secrets in repository settings.
+  </Card>
+  <Card title="Agents may only do specific tasks" icon="setting">
+    Agents never hold ambient vendor keys or open-ended permissions. Each workflow and step is restricted to the exact
+    per-resource operations declared in [`src/index.ts`](/organizations/) and executes in ephemeral, network-restricted
+    compute with a short-lived, workflow-scoped session.
+  </Card>
+  <Card title="Auditable by default" icon="list-format">
+    Every resource effect, connector call, step outcome, and model invocation is recorded against the workflow graph,
+    making third-party and internal automations inspectable before and after they run.
+  </Card>
+</CardGrid>
+
+## How it works
+
+Jive sits in the same convention-over-configuration lineage as **Bun** and **Convex**—replacing sprawling glue code with
+one cohesive backend and infrastructure layer per concern:
 
 | Layer | Concerns | Covered by |
 | --- | --- | --- |
 | **Local toolchain** | Package management, installs, runtime, linting, formatting, testing | **Bun** |
-| **Org, delivery & automation** | Templates, workflows, deploy orchestration, authz & access control | **Jive** |
-| **Backend & infrastructure** | Databases, queues, scheduled jobs, and other app infrastructure | **Convex** |
+| **Org infra, delivery & automation** | Templates/abstracts, IAM & sealed credentials, polyrepo & dependency orchestration, durable workflows & provider APIs | **Jive** |
+| **App backend & runtime** | Reactive databases, isolated components, queues, scheduled jobs, file storage, durable state | **Convex** |
 
-Read the full breakdown in the [Introduction](/introduction/#the-missing-piece-in-the-developers-toolset).
-
-## Best friend: what Jive takes off your plate
-
-<CardGrid>
-  <Card title="No keys on your machine" icon="approve-check">
-    Far more secure than holding a million tokens on developer laptops, and far easier to configure: join a team and
-    immediately inherit the permissions you need while credentials stay sealed in your org's Convex connectors.
-    <Badge text="Built" variant="success" />
-  </Card>
-  <Card title="No CI to write" icon="setting">
-    Extend an abstract and your package has a full pipeline: build, audit, plan, and deploy. The abstract also owns the
-    config schema your editor completes, and the scaffold. <Badge text="Built" variant="success" />
-  </Card>
-  <Card title="Dependency orchestration" icon="random">
-    Automated pinning, lockfile preparation, and coordinated updates across independent repositories—without forcing
-    everything into a monorepo. <Badge text="In progress" variant="caution" />
-  </Card>
-  <Card title="Nothing to create by hand" icon="add-document">
-    Each deploy ensures what it deploys to exists: the npm package, the Convex server, the repository, the DNS record.
-    <Badge text="Built for npm & Convex" variant="success" />
-  </Card>
-  <Card title="No secrets in CI" icon="warning">
-    A pipeline signs in with its GitHub OIDC identity and acts through credentials Jive holds, so long-lived tokens
-    never sit in repository settings. <Badge text="Built for npm & GitHub Pages" variant="success" />
-  </Card>
-  <Card title="Your organization's own agent" icon="rocket">
-    Connect any chat client to your organization's model provider API. Incoming messages enter a default agentic
-    workflow with your org's context, tools, and team permissions. <Badge text="Planned" variant="note" />
-  </Card>
-</CardGrid>
-
-## Worst enemy: a business that runs itself
-
-Everything above composes into **durable, typed agentic workflows** that automate every business process—from
-high-level strategy down to the minutiae. Agentic workflows are packages built from steps, an organization runs the
-workflows it installs, and resource providers give every one of them the same auditable way to reach the outside world.
-A software factory is one set of workflows, binary decompilation another, and a business and its operations a third. Put
-enough of them together and the business runs itself.
-
-## Built on a few ideas
+### Core architectural principles
 
 <CardGrid>
   <Card title="Everything is a package" icon="puzzle">
-    Libraries, apps, servers, connectors, resource providers, and agentic workflows are all npm packages. Even each kind
-    of package is a package—an abstract—so anyone can publish a new kind.
+    Libraries, apps, servers, connectors, resource providers, and workflows are all npm packages. Even each *kind* of
+    package is a package—an [abstract](/packages/abstracts/)—so anyone can publish a new kind.
   </Card>
   <Card title="Teams in IaC, people in the DB" icon="open-book">
     Resource graphs, connectors, workflows, and team permissions live in version-controlled TypeScript (`src/index.ts`,
-    compiled into `dist/convex/` at build time), while user records and `0..N` team memberships live dynamically in the
-    org's Convex server.
+    compiled into `dist/convex/` at build time), while user accounts and `0..N` team memberships update dynamically in
+    the org's Convex server.
   </Card>
   <Card title="Workflows, not prompts" icon="list-format">
-    An agentic workflow is typed, durable code: each step is deterministic or one bounded agent call, retried on failure
-    and measured. What must happen is enforced, not hoped for.
+    Every workflow compiles from BPMN + TypeScript into typed, durable steps with explicit budgets, queues, and
+    telemetry. Start with an agent, then replace fuzzy steps with deterministic code as patterns solidify.
   </Card>
-  <Card title="Jive holds the credentials" icon="star">
-    People, pipelines, and agents hold only a short-lived session. Every key and token stays sealed inside the
-    organization's Convex connectors, behind one auditable API.
+  <Card title="Open collaboration, isolated execution" icon="star">
+    Open-source workflows let domain experts share and monetize best practices while Convex component isolation and
+    sealed connectors keep every organization's data and credentials protected.
   </Card>
 </CardGrid>
+
+Coming from **Pulumi, Renovate, Nx, Okta, or Bifrost**? See how Jive unifies all five in the
+[Introduction](/introduction/#coming-from-existing-tools), or dive straight into
+[Organizations & Teams](/organizations/) and [Workflows](/workflows/).
