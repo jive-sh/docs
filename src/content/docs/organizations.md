@@ -1,13 +1,13 @@
 ---
 title: Organizations & Teams
-description: Declarative organization IaC in TypeScript, the default admin team, IaC teams vs. database users, and CI/CD grant synchronization.
+description: Declarative organization IaC in TypeScript, the default admin team, IaC teams vs. database users, declarative 2FA requirements on resource actions, and CI/CD grant synchronization.
 ---
 
 Every Jive organization runs its own Convex server built with `jive-abstract-organization`, while hiding Convex
 completely behind a single Alchemy-style TypeScript entrypoint (`src/index.ts`). Rather than maintaining hand-written
 `src/convex/` boilerplate or `convex.json`—or clicking through dashboards to wire up repositories, package registries,
-and team roles—you declare your organization's connectors, workflows, resources, resource groups, and teams in
-`src/index.ts` importing directly from `"jive-abstract-organization"`.
+and team roles—you declare your organization's connectors, workflows, resources, resource groups, teams, and 2FA
+requirements in `src/index.ts` importing directly from `"jive-abstract-organization"`.
 
 Just as `jive-abstract-library` compiles `src/` into a publishable `dist/` package, `jive-organization cicd build`
 compiles `src/index.ts` into the deployable Convex app under `dist/` (`dist/convex.json` and `dist/convex/*.ts`). When a
@@ -28,12 +28,13 @@ handoff connects automatically), pass connectors into `resourceProvider` to cons
 
 | Primitive | Role |
 | --- | --- |
-| `createOrganization` | Top-level builder that assembles connectors, workflows, resource providers, resource groups, teams, and optional runtime capabilities (`maybeWorkers`, `maybeCompute`, `maybeRepositoryAccounts`, `maybeDependencies`, `comments`, `proposals`, `maybeExtensions`) into an `organizationDefinition` |
+| `createOrganization` | Top-level builder that assembles connectors, workflows, resource providers, resource groups, teams, declarative `twoFactor` rules, and optional runtime capabilities (`maybeWorkers`, `maybeCompute`, `maybeRepositoryAccounts`, `maybeDependencies`, `comments`, `proposals`, `maybeExtensions`) into an `organizationDefinition` |
 | `connector` | Declares a connected outside system (e.g. Convex, GitHub, npm, DigitalOcean, Cloudflare) with optional static `componentEnv` overrides; credentials stay sealed in the org's Convex keychain |
 | `resourceProvider` | Binds a typed resource provider (such as git hosting or package registry) to a declared `connector` const, exposing resource constructors and typed permission builders |
 | `resourceGroup` | Groups related resource consts into a named logical unit so permissions can be granted once across a set of resources |
 | `defineTeam` | Declares a named team and attaches provider resource permissions and `orgPermissions` to it |
 | `orgPermissions` | Typed organization-level capabilities (such as managing team memberships, approving deployments, or managing connectors and workflows) |
+| `require2FA` | Declares resource provider actions that require fresh 2FA approval before executing, configured independently for `human` and `agent` callers |
 
 ### Example: `src/index.ts`
 
@@ -174,6 +175,116 @@ Specifically:
   every permission wired to `engineering`. Removing that membership revokes access immediately without rotating a single
   token on anyone's laptop.
 
+## Declarative 2FA on resource actions
+
+In addition to controlling *who* can access a resource through teams, an organization can require fresh 2FA approval
+before sensitive resource provider actions execute—configured directly in `src/index.ts` via `require2FA(...)` and the
+`twoFactor` field on `createOrganization(...)`.
+
+`require2FA` groups protected actions by caller category (`human` vs `agent`) using the same typed resource permission
+builders (`provider.permissions.<type>.<perm>(target)` or `provider.grant(target, [...])`) you already use for teams:
+
+```ts
+import {
+  ORGANIZATION_DEFAULTS,
+  REQUIRE_2FA_DEFAULTS,
+  createOrganization,
+  require2FA,
+} from "jive-abstract-organization";
+
+// Reuses declared connector, resourceProvider, resourceGroup, and team consts
+const critical = [
+  git.permissions.repository.administer(prodRepos),
+  npm.permissions.package.publish(corePackages),
+];
+
+export default createOrganization({
+  ...ORGANIZATION_DEFAULTS,
+  name: "acme",
+  connectors: [github, npmConnector],
+  resources: [prodRepos, corePackages],
+  teams: [engineering],
+  twoFactor: require2FA({
+    ...REQUIRE_2FA_DEFAULTS,
+    human: [...critical],
+    agent: [...critical, git.permissions.repository["write-source"](prodRepos)],
+  }),
+});
+```
+
+Organizations that keep the default from `ORGANIZATION_DEFAULTS` (`twoFactor: require2FA(REQUIRE_2FA_DEFAULTS)`, which
+evaluates to `[]`) experience no behavioral change.
+
+### Independent `human` vs. `agent` configuration
+
+Each `require2FA(...)` call accepts `human` and `agent` arrays independently:
+
+- **`human`** gates interactive person calls through `connectors:on` and `connectors:call`.
+- **`agent`** gates automated workflow and worker resource calls through `workflows:callResource` and
+  `workers:resourceCall`.
+- **Clean merging across actors:** when the same resource target and permission appear in both `human` and `agent`
+  (such as spreading `critical` into both arrays above), `require2FA` merges them into a single rule with
+  `{ human: true, agent: true }`. Actions listed only under one caller produce `{ human: true, agent: false }` or
+  `{ human: false, agent: true }` and only gate that caller category—so in the example above, agents need human 2FA
+  approval to write source to `prodRepos`, while humans can still push without a 2FA challenge.
+
+### Narrowing operations, descriptions, and composing rules
+
+`RequireTwoFactorInput` also supports two optional fields (both defaulting to `Option.none()` in
+`REQUIRE_2FA_DEFAULTS`):
+
+- **`maybeFunctions`**: restrict a rule to specific connector function or operation names (for example
+  `Option.some(["remove"])`). When `Option.none()`, every operation requiring the listed permissions is guarded.
+- **`maybeDescription`**: attach a human-readable message shown on the 2FA approval prompt.
+
+When different sets of actions need different `maybeFunctions` filters or `maybeDescription` messages, pass an array of
+`require2FA(...)` calls to `twoFactor`:
+
+```ts
+twoFactor: [
+  require2FA({
+    ...REQUIRE_2FA_DEFAULTS,
+    human: [git.permissions.repository.administer(prodRepos)],
+    agent: [git.permissions.repository.administer(prodRepos)],
+    maybeDescription: Option.some("Confirm administrative changes on production repositories"),
+  }),
+  require2FA({
+    ...REQUIRE_2FA_DEFAULTS,
+    agent: [git.permissions.repository["write-source"](prodRepos)],
+    maybeFunctions: Option.some(["commitSource", "remove"]),
+    maybeDescription: Option.some("Approve agent source commits or deletions on production repositories"),
+  }),
+],
+```
+
+### Runtime enforcement and approval lifecycle
+
+Declarative 2FA rules always **fail closed** at runtime:
+
+1. **Challenge issued on unapproved call.** When a matching `human` or `agent` action runs without a fresh approval,
+   the organization server refuses to execute the connector call, stores a pending challenge in `twoFactorChallenges`
+   (default 10-minute TTL) fingerprinted to the caller, target resource, permission, function name, and (for agents)
+   workflow run, and returns `{ status: "two_factor_required", challengeId, ... }`.
+2. **Review and verify via `twoFactor` functions.** Pending challenges are inspected and decided through the generated
+   `twoFactor` Convex module (`dist/convex/twoFactor.ts`):
+   - `twoFactor:listPending` lists unexpired pending challenges visible to the caller (alongside
+     `twoFactor:getChallenge` and `twoFactor:listRules`).
+   - `twoFactor:approve` approves a pending challenge after checking a fresh 2FA verification proof (`method`:
+     `"passkey"`, `"webauthn"`, or `"totp"`, with a non-empty `proof`).
+   - `twoFactor:deny` rejects a pending challenge so the action cannot proceed under it.
+3. **Single-use consumption on retry.** Retrying the guarded action once approved atomically marks the challenge
+   `consumed` and proceeds. Consumed, expired, denied, or mismatched approvals cannot be replayed.
+
+Who may approve or deny a challenge depends on the caller category:
+
+| Challenge actor | Who may approve or deny |
+| --- | --- |
+| `human` | The requesting person (`account:<id>`) or an organization `admin` (`*`) |
+| `agent` | An organization `admin` (`*`), or a member with `workflows:manage` or `connectors:manage` |
+
+> **CI actions (planned follow-up):** Declarative 2FA configuration for CI pipeline actions is not yet wired and is a
+> planned follow-up, expected to integrate with GitHub Actions human approvals and environments.
+
 ## CI/CD validation and deployment
 
 An organization repository uses the standard six [CI/CD hooks](/packages/cicd/) supplied by
@@ -183,10 +294,12 @@ An organization repository uses the standard six [CI/CD hooks](/packages/cicd/) 
 
 Compiles `src/index.ts` into the deployable Convex app under `dist/` (`dist/convex.json` and `dist/convex/*.ts`):
 
-- Extracts your declared connectors, workflows, resources, teams, and optional runtime capabilities (`maybeWorkers`,
-  `maybeCompute`, `maybeRepositoryAccounts`, `maybeDependencies`, `comments`, `proposals`, `maybeExtensions`).
-- Emits the Convex app config, schema, HTTP router, and platform function modules under `dist/convex/`, keeping
-  `dist/convex/convex.config.ts` fast by omitting workflow step imports.
+- Extracts your declared connectors, workflows, resources, teams, `twoFactor` rules, and optional runtime capabilities
+  (`maybeWorkers`, `maybeCompute`, `maybeRepositoryAccounts`, `maybeDependencies`, `comments`, `proposals`,
+  `maybeExtensions`).
+- Emits the Convex app config, schema (including `twoFactorTables`), HTTP router, and platform function modules under
+  `dist/convex/`—including `dist/convex/twoFactor.ts` and `twoFactorAuth(organizationDefinition.twoFactorPolicy)` wired
+  into `connectors` and `workflows`—while keeping `dist/convex/convex.config.ts` fast by omitting workflow step imports.
 - Copies any custom extension modules configured via `maybeExtensions` into `dist/convex/`.
 
 ### `jive-organization cicd audit`
@@ -199,8 +312,9 @@ anything can be merged or deployed:
 - Runs Convex scan linting against the generated Convex app so unbounded table scans fail in CI.
 - Validates connector, resource provider, resource, and resource group references so dangling or mismatched bindings
   fail in CI rather than at runtime.
-- Checks team definitions (including protecting the default `admin` team invariants) and verifies that every attached
-  provider permission and `orgPermissions` entry is valid.
+- Checks team definitions (including protecting the default `admin` team invariants), verifies that every attached
+  provider permission and `orgPermissions` entry is valid, and validates that every `twoFactor` rule references an
+  installed connector mount and enables at least one of `human` or `agent`.
 
 ### `jive-organization cicd deploy`
 
