@@ -134,6 +134,8 @@ export default organizationDefinition;
 Organizations that need custom Convex tables, HTTP routes, or module overrides beyond the generated platform can pass
 `maybeExtensions` in `createOrganization` pointing at a local directory (for example `src/extensions/`), which
 `jive-organization cicd build` merges cleanly into `dist/convex/` without bringing back boilerplate platform files.
+Organizations that configure `maybeDependencies` (`OrganizationDependenciesConfig`) can also opt into
+`verifyPublicSourceHead` (boolean, default `false`, `jive-abstract-organization` `0.107.0+`).
 
 Notice how values flow directly as TypeScript constants:
 
@@ -293,9 +295,9 @@ Who may approve or deny a challenge depends on the caller category:
 ### Cryptographic WebAuthn verification and passkey sync
 
 **Built** in `jive-abstract-organization` `0.99.0` (with Convex `action`-based `twoFactor:approve` and Android passkey
-origins in `0.101.0`). By default, `twoFactor:approve` performs WebAuthn Level 3 §7.2 cryptographic assertion
-verification in Web Crypto for `method: "passkey"` and `"webauthn"` (accepted via `verification.assertion` or a
-JSON-encoded `verification.proof`):
+origins in `0.101.0`, and synced originating `deviceName` in `0.107.0`). By default, `twoFactor:approve` performs
+WebAuthn Level 3 §7.2 cryptographic assertion verification in Web Crypto for `method: "passkey"` and `"webauthn"`
+(accepted via `verification.assertion` or a JSON-encoded `verification.proof`):
 
 - **Action + atomic internal helpers (`0.101.0+`):** `twoFactor:approve` runs as a Convex **`action`** backed by three
   internal functions exported in generated `dist/convex/twoFactor.ts`: `_prepareApprove` (internal query validating
@@ -309,6 +311,12 @@ JSON-encoded `verification.proof`):
   (indexed by `by_organization_account` and `by_organization_credential`). `twoFactor:approve` looks up the approving
   account's key locally from `syncedPasskeys` (or through an optional `maybeLookupPasskeys` override) with zero
   passkey-lookup network round-trips.
+- **Originating device name sync via `sessionSync` (`0.107.0+`):** `@jive-sh/server` `0.89.0+` syncs an optional
+  `deviceName` (preferring the device's nickname over its OS name) on `sessionSync` `upsert` and `snapshot` payloads
+  into the organization's `syncedSessions` table. Starting in `jive-abstract-organization` `0.107.0`, challenges
+  expose `deviceName` on `TwoFactorChallengeSummary` (`twoFactor:listPending`, `twoFactor:getChallenge`,
+  `twoFactor:approve`, `twoFactor:deny`) and `two_factor_required` responses so approval prompts can show which
+  device initiated a request.
 - **Cryptographic assertion checks:** verifies constant-time credential ID match (and `rawId` when present),
   `clientDataJSON` (`type === "webauthn.get"`, constant-time `challenge` match against the bound `webAuthnChallenge`,
   allowed `origin`, and `crossOrigin !== true`), `authenticatorData` (≥ 37 bytes, `SHA-256(rpId)` prefix, User Present
@@ -355,6 +363,7 @@ To keep approval prompts accurate without trusting caller-supplied descriptions 
 | `resourceTypeLabel` | Plain human-readable resource type label (prefers the connector schema `label`, for example `"Repository"`) |
 | `targetLabel` | Clear human-readable target label (declared resource name or concrete instance ID, or `"All <plural>"` / `"Organization-wide (<connectorMount>)"`—never raw `"*"`) |
 | `deviceId` | Optional originating device ID from `syncedSessions` for human requests |
+| `deviceName` | Optional human-readable originating device name from `syncedSessions` (`@jive-sh/server` `0.89.0+` `sessionSync` `upsert`/`snapshot`, preferring nickname over OS name), exposed on `TwoFactorChallengeSummary` (`twoFactor:listPending`, `twoFactor:getChallenge`, `twoFactor:approve`, `twoFactor:deny`) and `two_factor_required` responses (`jive-abstract-organization` `0.107.0+`) |
 | `serverNow` | Server epoch timestamp (`number`, in milliseconds) returned on `TwoFactorChallengeSummary` alongside `expiresAt` so mobile and web clients can compute accurate expiry countdowns regardless of local device clock skew |
 | `challengeNonce` | 32-byte cryptographically random base64url nonce bound to the challenge |
 | `webAuthnChallenge` | Bound `jive-2fa-v1:` WebAuthn challenge digest for the calling approver (included on `listPending` and `getChallenge`, and on `two_factor_required` for self-approving human callers) |
