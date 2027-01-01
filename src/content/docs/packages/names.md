@@ -30,8 +30,11 @@ have zero active code dependents (3 legacy GitHub repositories deleted); npm unp
 
 - `jive create <kind words…>` makes a package from the abstraction named `jive-abstract-` followed by the words joined
   with hyphens: `jive create app expo` scaffolds a package extending `jive-abstract-app-expo`. **Built** (jive 0.11.0).
-- `jive provision <kind> <name>` makes sure a resource exists through the connector the organization configured for
-  that kind ([Provisioning](/resources/provision/)).
+- `jive org <organization> on <provider>.<resource-type> <action>` runs a resource action against the connector the
+  organization configured for that provider ([CLI](/cli/#connecting-accounts-and-running-actions), [Connectors](/resources/providers/)).
+  (`jive provision` was removed in `@jive-sh/jive`
+  [0.36.0](https://github.com/jive-sh/jive/commit/36c72b202385b5c6b06f78694d82dd89d9785e62); cross-resource setup runs
+  during organization deploy, [Provisioning](/resources/provision/).)
 
 ## An abstraction's CLI drops "abstract"
 

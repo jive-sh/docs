@@ -15,10 +15,10 @@ resource providers are `jive-resource-provider-*` (extending `jive-abstract-reso
 
 | Layer | Package | Defines |
 | --- | --- | --- |
-| Provider abstract | jive-abstract-resource-provider | Shared provider DSL, wire validators, contract checks, manifest schema and the `jive-resource-provider` CLI |
+| Provider abstraction | jive-abstract-resource-provider | Shared provider DSL, wire validators, contract checks, manifest schema and the `jive-resource-provider` CLI |
 | Resource provider | jive-resource-provider-git-host | Resource types and each type's CRUD contract (extends `jive-abstract-resource-provider`) |
-| Connector abstract | jive-abstract-connector | Connections, grants, credential handling, the Convex component shape and the `jive-connector` CLI |
-| Implementation | jive-connector-github | The Convex component that calls GitHub (extends `jive-abstract-connector`; browser extension page-flow automation was dropped for v1 and `jive-sh/extension` is marked for deletion) |
+| Connector abstraction | jive-abstract-connector | Connections, sealed credentials, the per-call gate, `resolve` and `connection.issue`, the Convex component shape and the `jive-connector` CLI |
+| Implementation | jive-connector-github | The Convex component that calls GitHub (extends `jive-abstract-connector`; browser extension page-flow automation was dropped for v1, and the `jive-sh/extension` repository no longer exists) |
 
 `jive-abstract-resource-provider` supplies the `jive-resource-provider` CLI for scaffolding, building, auditing and
 publishing `jive-resource-provider-<kind>` packages, and `jive-abstract-connector` supplies the `jive-connector` CLI
@@ -28,17 +28,39 @@ for connector implementations.
 
 | Provider | Resource types | Implementation |
 | --- | --- | --- |
-| git-host | organization, repository | jive-connector-github |
+| git-host | organization, repository, pullRequest | jive-connector-github |
 | package-registry | organization, package | jive-connector-npm |
-| static-site-host | site | jive-connector-github |
-| domain-host | zone, record | jive-connector-cloudflare |
+| static-site-host | site | jive-connector-github (GitHub Pages), jive-connector-cloudflare (Cloudflare Pages, with pull request previews) |
+| domain-host | zone, record, recordSet | jive-connector-cloudflare |
 | backend-host | server, deployment | jive-connector-convex, jive-connector-cloudflare |
 | task-board | board, task | jive-connector-jira |
 | compute | worker, filesystem | jive-connector-digitalocean |
+| workpool | pool, machine, task | jive-connector-workpool-convex |
 | observability | metric, monitor, log, dashboard | jive-connector-maple |
 | object-store | bucket | jive-connector-cloudflare |
 | classifier | classifier | jive-connector-typesafe |
+| agentic | generative-inference | No connector offered yet |
 | skill-files | library | No connector offered yet |
+
+This documentation site, `docs.jive.sh`, is a `static-site-host.site` on `jive-connector-cloudflare`
+([Static site publishing (Cloudflare Pages)](#static-site-publishing-cloudflare-pages)).
+
+- **`workpool`**
+  ([`jive-resource-provider-workpool`](https://github.com/jive-sh/jive-resource-provider-workpool/tree/027ce5ab9ec97fcb92c96717f91ec3f878255adb)
+  `0.3.0`) coordinates workers across laptops and cloud machines. A `pool` holds the pool's timing settings, a
+  `machine` (`<pool>/<deviceId>`) is one device's slots, capabilities and heartbeat, and a `task` (`<pool>/<taskId>`)
+  is one queued or running piece of work.
+  [`jive-connector-workpool-convex`](https://github.com/jive-sh/jive-connector-workpool-convex/tree/4296f4b7606ab1762fa53bd61e35505ef29141a6)
+  implements it inside the organization's own Convex deployment with `auth: "none"`: it needs no sign-in, no outside
+  credential and no `CONNECTION_KEY`, and each worker watches its own tasks through a reactive Convex query.
+- **`agentic`**
+  ([`jive-resource-provider-agentic`](https://github.com/jive-sh/jive-resource-provider-agentic/tree/4a365231bed1cf9bd8c4ba041e6e5b25b14dc3fb)
+  `0.1.1`) defines one resource type, `generative-inference`: a model subscription with the ID `<subscription>`.
+  Its `read` permission covers `get` and `list`. Its `generate` permission covers two operations: `capacity`, a
+  read-only query for the subscription's remaining allowance for a model, and `generate`, which produces text with an
+  exact model and reports the call's token use and cost. The outside service owns the subscription, so a connector
+  refuses `create`, `update` and `remove`. Workflows choose models for it through model groups
+  ([Model groups](https://github.com/jive-sh/jive-abstract-organization/blob/188261152c2ea2ae2b2de5862baf652eb6cada65/README.md#model-groups-0310)).
 
 The resource providers above extend `jive-abstract-resource-provider` and are published under the current
 `jive-resource-provider-<kind>` names alongside `jive-connector-<system>` connector implementations (migration tracked in
@@ -59,40 +81,117 @@ the grant for tokens and stores the resulting credential sealed in its own table
 organization's server also stores the organization's P-256 passkey root key, per-`rpId` passkeys, and Ed25519 SSH key
 (`keys:*`). A connector such as `jive-connector-npm` has it sign with a passkey only for the sites the connector's
 identity declares ([Organization passkey setup](/resources/connect/#organization-passkey-setup-v1); central-server org passkey APIs were retired in
-[jive-sh/server#7](https://github.com/jive-sh/server/pull/7)). The organization's server verifies the caller's account,
-organization, and role from a short-lived `organizations:accessToken` signed by Jive's main server (or `workerOf` for
-compute workers). Each operation checks organization ownership, connection reach, and resource permission before the
-system's code receives the opened credential. Neither a client nor a job receives the connection token.
+[jive-sh/server#7](https://github.com/jive-sh/server/pull/7)). The organization's server identifies each caller itself:
+a person by the session Jive's main server syncs to it (`jive_org_…`, `jive-abstract-organization` `0.83.0+`), a
+pipeline job by its GitHub Actions ID token, and a compute worker by the session its launch is bound to. Before the
+system's code receives the opened credential, every call passes two kinds of check: the caller must hold permission on
+the resource, and the connection must belong to the organization, reach the resource and enable its resource type.
+Neither a client nor a job receives the connection token.
+
+Where the caller's permission is checked is moving from connectors to the organization's own code:
+
+- **Released.** `jive-abstract-organization` `0.107.1`, the latest release on npm, and connectors built on
+  `jive-abstract-connector` `0.34.x` check each call against a `grants` table inside every connector component, which the
+  organization fills through `connection.allow`. The `jive-sh` organization runs these versions
+  ([jive-sh/organization at 50e4657](https://github.com/jive-sh/organization/blob/50e4657c4066cd694b55ee2df76c05cc4a02687e/package.json)).
+- **Built on `main`, not yet deployed.**
+  [`jive-abstract-connector` `0.35.0`](https://github.com/jive-sh/jive-abstract-connector/blob/0fbdbe620ce3c72050bc1a633242a5f92f51d57f/README.md#the-gate)
+  (released on npm), the connectors built on it (on `main`) and `jive-abstract-organization` `0.112.0+` (on `main`, not
+  yet released) move every permission check into organization code
+  ([`app/connectors/authorization.ts`](https://github.com/jive-sh/jive-abstract-organization/blob/188261152c2ea2ae2b2de5862baf652eb6cada65/app/connectors/authorization.ts)).
+  The organization checks each caller (a person's teams, a repository's `deploy` or `ci` grants, a workflow's grants)
+  against its compiled policy, then calls the connector with only `connection` and `organization`. The connector checks
+  only ownership, reach and enabled resource types, and no longer evaluates what the caller may do. Connector-local
+  `grants` tables are deprecated: each connector keeps the table only until `connection.clearGrants({ limit? })` has
+  drained it, and a later release removes it. The cutover is tracked in
+  [jive-sh/jive-abstract-organization#64](https://github.com/jive-sh/jive-abstract-organization/issues/64).
 
 Every resource type defines `create`, `get`, `list`, `update`, and `remove`, plus any declared operations—including an
 optional `setup` operation that accepts a reference to another resource. IDs are parsed before use; rename destinations
-and secondary resource arguments require their own grants. A grant can pin the provider's immutable resource ID. An
+and secondary resource arguments are checked too. A grant can pin the provider's immutable resource ID. An
 implementation that cannot safely honor a pin must refuse that operation.
 
+Since `jive-abstract-connector` `0.35.0`, every resource type also has `resolve({ connection, organization, name })`,
+which turns a human-readable name into the provider's immutable ID. It answers `{ status: "resolved", immutableId }`,
+`{ status: "not_found" }` or `{ status: "refused", reason }`. A connector that can look the name up at the provider
+implements `system.resolve`. Otherwise `resolve` answers the parsed ID without opening the credential. When a connector
+implements `system.resolve`, its `get`, `update`, `remove` and resource operations also accept the opaque immutable
+ID. On `main`, after the organization authorizes a call, it resolves each target ID that no declaration or grant already
+pins, passes the connector the immutable ID, and fails closed on `not_found` or `refused`. A connector built before
+`0.35.0` has no `resolve`, so the organization passes it the name as given.
+
 A pipeline exchanges its OIDC identity with the organization's server (or Jive's main server for legacy npm paths) for
-the credential its step is permitted to use. Where a provider cannot issue a sufficiently narrow credential, the
-component performs the permitted operation instead, as GitHub Pages publishing does
-([Static site publishing](#static-site-publishing-github-pages)). See [Credentials in pipelines](/resources/credentials/), [Connecting an account](/resources/connect/),
-[Webhooks](/resources/webhooks/), and [Provisioning](/resources/provision/).
+the credential its step is permitted to use: a connector's `connection.issue` mints a credential for one resource grant,
+such as GitHub's one-hour `GITHUB_TOKEN` or Cloudflare's five-minute `CLOUDFLARE_API_TOKEN`
+([Credentials an organization's server issues](/resources/credentials/#credentials-an-organizations-server-issues)).
+Where a provider cannot issue a sufficiently narrow credential, the component performs the permitted operation instead,
+as static site publishing does on GitHub Pages and on Cloudflare Pages
+([Static site publishing](#static-site-publishing-github-pages)). See [Credentials in pipelines](/resources/credentials/),
+[Connecting an account](/resources/connect/), [Webhooks](/resources/webhooks/), and [Provisioning](/resources/provision/).
+
+### Connector runtime: private Cloudflare Workers behind a Connector Gateway
+
+**Decided**, not built. Today every connector runs as a Convex component inside each organization's own Convex
+deployment, and no Connector Gateway exists. In the decided design:
+
+- **External connectors run as private Cloudflare Workers.** Each connector that calls an outside system (`github`,
+  `digitalocean`, `cloudflare`, `convex`, `jira`, `maple`, `npm` and `typesafe`) runs as one private Cloudflare Worker
+  with no public route. It serves every organization, so upgrading a connector no longer needs every organization to
+  raise the package and redeploy its Convex deployment.
+- **The Connector Gateway is the only way in.** The organization calls a connector by sending a signed per-organization
+  request to one locked-down Connector Gateway Worker. The Gateway authenticates the organization, routes only to the
+  connectors and connections mapped to it, and calls the connector Worker over Cloudflare Service Bindings (Workers RPC).
+  A request for another organization's connection is refused with the same error as a connection that doesn't exist.
+- **Authorization stays in the organization.** The organization's Convex code keeps every permission check, as on
+  `main` today (above). Connectors keep no `grants` tables and store only sealed connection credentials.
+- **Webhooks are verified at the edge.** The Gateway receives each outside system's webhooks at `/webhooks/<connector>`,
+  has the connector verify them, drops forged payloads before they reach Convex, and forwards verified events to the
+  organization.
+- **Discovery reads local metadata.** `connectors:discover`, `connectors:groups` and the Jive app read a copy of each
+  connection's metadata in the organization's Convex deployment, with no call to a Worker.
+- **Org-local connectors stay Convex components.** A connector whose state belongs in the organization's own database
+  stays a Convex component, such as `jive-connector-workpool-convex`, which schedules work in Convex transactions and
+  serves reactive watch queries.
+- **Self-hosted organizations choose.** A self-hosted organization either uses Jive's managed Connector Gateway or runs
+  the same Gateway and connector Workers in its own Cloudflare account.
+
+The work is tracked in [jive-sh/jive-abstract-connector#31](https://github.com/jive-sh/jive-abstract-connector/issues/31)
+(the Gateway Worker), [jive-sh/jive-abstract-connector#33](https://github.com/jive-sh/jive-abstract-connector/issues/33)
+(moving `jira`, `typesafe`, `maple` and `convex` first),
+[jive-sh/jive-abstract-organization#81](https://github.com/jive-sh/jive-abstract-organization/issues/81) (calling
+connectors through the Gateway) and
+[jive-sh/jive-abstract-organization#82](https://github.com/jive-sh/jive-abstract-organization/issues/82) (the local
+connection metadata).
 
 ### Static site publishing (GitHub Pages)
 
-**Built** ([`jive-resource-provider-static-site-host`](https://github.com/jive-sh/jive-resource-provider-static-site-host/tree/30784cb35e5b46fdf0e3a3209e821f9aee1f7211)
-`0.3.0+`, [`jive-connector-github`](https://github.com/jive-sh/jive-connector-github) `0.11.0+`, and
-[`jive-abstract-app-github-pages`](https://github.com/jive-sh/jive-abstract-app-github-pages) `0.8.0+`). A static site
+**Built** ([`jive-resource-provider-static-site-host`](https://github.com/jive-sh/jive-resource-provider-static-site-host/tree/15d1d754deb0c03d562c7bc9718fe2f7f125a5be)
+`0.3.0+`, [`jive-connector-github`](https://github.com/jive-sh/jive-connector-github/tree/ca582fe73a9024fd249883cadc0aae60ed0d2ccd) `0.11.0+`, and
+[`jive-abstract-app-github-pages`](https://github.com/jive-sh/jive-abstract-app-github-pages/tree/dfb59ecf96f9d24cd756da3054b8201add751256) `0.8.0+`). A static site
 extending `jive-abstract-app-github-pages` publishes through its organization's `static-site-host.site` resource. The
 organization's GitHub connector keeps the GitHub sign-in sealed and writes the files to the repository's `gh-pages`
 branch itself, so no deploy key, GitHub token or other credential that writes to GitHub ever leaves the connector, and
 nothing goes through Convex storage.
 
+GitHub Pages has no pull request previews. A repository has one GitHub Pages site, so a pull request has no site of its
+own to deploy to. The `jive.app-github-pages` block of `jive-abstract-app-github-pages` takes only `domain`, and its
+schema rejects any other key. A package still on the legacy `jive.cicd` block must keep `cicd.deploy.previews` set to
+`false` (`0.11.0+`). `jive-connector-github` implements `jive-resource-provider-static-site-host` `0.3.0`, which has no
+preview operations. For previews, use Cloudflare Pages
+([Static site publishing (Cloudflare Pages)](#static-site-publishing-cloudflare-pages)).
+
 The deploy job calls each operation as a resource provider method through the Jive command line,
 `jive org <owner> on static-site-host.site <action> --input @<file>`
-([`jive org … on`](https://github.com/jive-sh/jive/blob/92847298b66fcc422acb90930f731dd4f07aa005/README.md#commands),
-`@jive-sh/jive` 0.37.0). In a GitHub Actions job, the command line signs in with the job's OIDC token, reads the
-organization's live connector schemas through `POST /ci/connectors/discover`, and calls the action through
-`POST /ci/connectors/on`. The organization's server resolves the connection bound to the repository and runs the
+([`jive org … on`](https://github.com/jive-sh/jive/blob/6b97ef104adb640febf3e655bc0f9563a41d91b2/README.md#commands),
+`@jive-sh/jive` 0.37.0+). In a GitHub Actions job, the released command line (`0.49.0`) signs in with the job's OIDC
+token, reads the organization's live connector schemas through `POST /ci/connectors/discover`, and calls the action
+through `POST /ci/connectors/on`. The organization's server resolves the connection bound to the repository and runs the
 action under the job's verified holder
-([`connectors:on`](https://github.com/jive-sh/jive-abstract-organization/blob/2d6a8b33a1bd2b69e4c5592db22f7a92a816fe85/README.md#generic-cli-v2-connector-apis-connect-disconnect-discover-on)).
+([`connectors:on`](https://github.com/jive-sh/jive-abstract-organization/blob/188261152c2ea2ae2b2de5862baf652eb6cada65/README.md#generic-cli-v2-connector-apis-connect-disconnect-discover-on)).
+On `main` of `@jive-sh/jive` and `jive-abstract-organization`, not yet released, a job first runs `jive login --ci`,
+which exchanges its OIDC token for a short-lived
+organization session through `POST /ci/session`, and then calls `connectors:discover` and `connectors:on` with that
+session; `jive-abstract-organization` keeps `/ci/connectors/*` as a deprecated route during the cutover.
 `<owner>` is the repository's GitHub owner in lowercase, and the site's id is `<owner>/<repository>`.
 
 | Operation | Takes | Answers |
@@ -133,8 +232,10 @@ What the connector checks before it writes anything:
   token's claims, never from what the job sends. A deploy job is `repository:<id>`, and what lets it publish is the
   organization's grant of `publish` on the repository's own site, pinned to the repository's GitHub ID. The connector
   first checks that GitHub has that ID at the site's owner and name, without following a redirect, so a repository moved
-  to another owner makes the call fail. A pull request's or a build's job is `ci-job:<id>`, which the connector refuses
-  `publishedFiles`, `stageFiles` and `publish` whatever it was granted.
+  to another owner makes the call fail. A pull request's or a build's job is `ci-job:<id>`. Released connectors
+  (`0.11.0` to `0.25.0`) refuse it `publishedFiles`, `stageFiles` and `publish` whatever it was granted. On `main`
+  (`0.26.0`), where the organization checks every permission, a `ci-job` holder receives only the grants the
+  organization scopes to `ci`, never its `deploy` grants.
 - **A publish never changes the domain.** The connector reads the manifest's `CNAME` from GitHub: it must name the
   domain the site is served at now, and a site served at a domain must keep its `CNAME`. Changing the domain takes
   `administer`, through `sites.update` or `sites.setup`, as does creating the Pages site or changing its source.
@@ -155,11 +256,77 @@ in an organization that disables them (`deploy_keys_enabled_for_repositories: fa
 gone. A deploy key a 0.9 or 0.10 connector registered stays on GitHub, titled `jive-pages-deploy:<expiry>`, until
 someone deletes it in the repository's settings.
 
+### Static site publishing (Cloudflare Pages)
+
+**Built** ([`jive-resource-provider-static-site-host`](https://github.com/jive-sh/jive-resource-provider-static-site-host/tree/15d1d754deb0c03d562c7bc9718fe2f7f125a5be)
+`0.4.0+` for previews,
+[`jive-connector-cloudflare`](https://github.com/jive-sh/jive-connector-cloudflare/tree/7443c1c6d38ae5ee95e4edcbdfc25f560b9cea86#static-sites-on-cloudflare-pages)
+`0.6.1+`, and
+[`jive-abstract-app-cloudflare-pages`](https://github.com/jive-sh/jive-abstract-app-cloudflare-pages/tree/44eda789e8a354bd08ac9a6848b3501425148f7e)
+`0.1.0+`). A static site extending `jive-abstract-app-cloudflare-pages` publishes to Cloudflare Pages through its
+organization's `static-site-host.site` resource on `jive-connector-cloudflare`, and every pull request can get its own
+preview. This site, `@jive-sh/docs`, is one:
+
+```json
+{
+  "jive": {
+    "app-cloudflare-pages": {
+      "domain": "docs.jive.sh",
+      "previews": true
+    }
+  }
+}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `domain` | The bare lowercase production hostname, or `null` to serve production at `https://<project>.pages.dev/` |
+| `previews` | When `true`, each pull request deploys an isolated preview at `https://pr-<number>.<project>.pages.dev/` |
+
+The site's id is `<owner>/<name>`. Its Cloudflare Pages project is `<owner>-<name>` in lowercase, so `jive-sh/docs` is
+`jive-sh-docs`; a name with dots or underscores, or longer than 58 characters, gets a deterministic 8-character
+SHA-256 suffix instead. The connector creates a missing project on the first deploy without `administer` and without
+touching custom domains or DNS. The organization's Cloudflare sign-in stays sealed in the connector, and the
+repository holds no Cloudflare token.
+
+A push or manual run on `main` publishes **Production** with the same four operations GitHub Pages uses
+(`publishedFiles`, `stageFiles`, `publish` with `expectedHeadSha`, `publication`; see
+[Static site publishing (GitHub Pages)](#static-site-publishing-github-pages)). The connector uploads through Cloudflare
+Pages Direct Upload only the files Cloudflare doesn't hold yet. `publish` checks `expectedHeadSha` against the project's
+current production deployment, then deploys to the project's production branch (`main`). When `domain` is set, the
+deploy then attaches it to the Pages project (`static-site-host.site get` and `update`) and makes the DNS record set
+`<zone>/<name>/cname` point at `<project>.pages.dev` through `domain-host.recordSet`, using `@` for an apex domain
+(`jive-abstract-app-cloudflare-pages` `0.4.0+` with `jive-connector-cloudflare` `0.10.0+`). The deploy fails if any step
+is refused.
+
+A pull request publishes a **Preview** with three operations that take only the site's `preview` permission:
+
+| Operation | Takes | Answers |
+| --- | --- | --- |
+| `stagePreviewFiles` | `files: [{ path, contentBase64 }]` | `{ status: "staged", files: [{ path, sha }] }` once the host holds each file's contents |
+| `publishPreview` | `branch`, `files: [{ path, sha }]`, `message` | `{ status: "published", revision, url }`, where `url` is the preview deployment's own origin |
+| `previewPublication` | `revision` | `building`, `served`, or `failed` with a `reason` |
+
+Each may also answer `missing` for a site the host has no record of. The deploy publishes to the branch
+`pr-<number>`, so the preview is served at the root of `https://pr-<number>.<project>.pages.dev/`. A preview:
+
+- **never changes production.** `publishPreview` refuses the project's production branch, and the connector checks that
+  Cloudflare made a `preview` deployment. `previewPublication` answers `missing` for a production revision. A preview
+  deploy never calls `publishedFiles`, `publish`, `update` or `domain-host`, and a production deploy refuses a pull
+  request event even when asked to run as `Production`.
+- **runs on its own origin.** The preview's JavaScript never runs on the production origin, so it can't read
+  production's cookies, storage or service workers, and root-relative links such as `/assets/app.js` work unchanged.
+- **needs only `preview`.** A pull request's job is `ci-job:<repository id>`, since the organization's server lets in a
+  deploy job only on `main` after a push or manual run. Its organization must grant that holder `preview` on the
+  repository's own site, and `preview` can't publish production or change the site's domain.
+
+`stagePreviewFiles` and `stageFiles` stay within the same `siteFileLimits` as on GitHub Pages.
+
 ### Observability (Maple)
 
-**Built** ([`jive-resource-provider-observability`](https://github.com/jive-sh/jive-resource-provider-observability/tree/fb08fb44eab1adee67717262ac5ea80399f6fc53)
-`0.3.1`, [`jive-connector-maple`](https://github.com/jive-sh/jive-connector-maple/tree/e6bfd2df3d943be22dbddb4836048d2298470842)
-`0.4.2`). The `observability` resource provider defines four namespace-scoped resource types—all case-sensitive, with
+**Built** ([`jive-resource-provider-observability`](https://github.com/jive-sh/jive-resource-provider-observability/tree/e107702c644a9f39f61569cc2415dac16c52b456)
+`0.4.0`, [`jive-connector-maple`](https://github.com/jive-sh/jive-connector-maple/tree/6546b97e6223975687c0121183117911947a388b)
+`0.6.0` on `main`, `0.5.0` on npm). The `observability` resource provider defines four namespace-scoped resource types—all case-sensitive, with
 `namespace` as their reach segment—implemented by `jive-connector-maple` as a Convex component on the organization's own
 server:
 
@@ -190,7 +357,14 @@ and [Observability and telemetry](/organizations/#observability-and-telemetry).
 
 ## Organization-side resource wiring and `setup`
 
-**Decided** (Alex, 2026-12-26; not yet built):
+**Decided** (Alex, 2026-12-26). Deploy-time `setup` is **built** for resources an organization declares itself: its
+`package.json` lists them under `jive.organization.namedResources`, each with a `provider`, `resourceType` and `id`, an
+optional `connector` (`<connector>.<id>`), and an optional `setup` naming the resources and arguments `setup` takes.
+Every organization deploy runs each declared `setup` through the internal `connectors:runDeploySetup`, which only the
+deployment's own key can call (`jive-abstract-organization` `0.35.0+`;
+[README](https://github.com/jive-sh/jive-abstract-organization/blob/188261152c2ea2ae2b2de5862baf652eb6cada65/README.md#generic-organization-resource-wiring-and-deploy-time-setup)).
+`jive-connector-npm`'s `packages.setup` creates a package and registers its trusted publisher this way, and
+`jive-connector-cloudflare`'s `sites.setup` prepares a Cloudflare Pages site. The decided design:
 
 - **Repositories stay connector- and account-free.** A repository declares only the generic resources it deploys to or
   uses in its `package.json`—by `<resource-provider>` and resource type, with no connector names, no account IDs, and
@@ -203,8 +377,8 @@ and [Observability and telemetry](/organizations/#observability-and-telemetry).
   example, wiring a `package-registry.package` resource to a `git-host.repository` resource calls `setup` on the bound
   `package-registry` connector during organization deploy—creating the package if missing and registering trusted
   publishing before package CI runs, rather than during package CI.
-- **Abstracts stay provider-agnostic.** Because the organization handles connector selection and `setup`, package
-  abstracts such as `jive-abstract-library` remain registry-independent and speak only to generic
+- **Abstractions stay provider-agnostic.** Because the organization handles connector selection and `setup`, package
+  abstractions such as `jive-abstract-library` remain registry-independent and speak only to generic
   `package-registry.package` resources through `@jive-sh/jive`.
 
 ## Organization boundary: current implementation vs target
@@ -213,21 +387,32 @@ and [Observability and telemetry](/organizations/#observability-and-telemetry).
 between installed connectors, workflows, and repositories: mounting connector components, holding organization keys for
 in-process signing, resolving explicit (`<connector>.<id>`) or default `<resource-provider>` bindings, invoking
 resource `setup` operations on organization deploy, and authenticating callers. It holds no provider-specific logic, no
-system-specific routes, and no workflow runtime.
+system-specific routes, and no workflow runtime. Under the decided Connector Gateway runtime
+([Connector runtime](#connector-runtime-private-cloudflare-workers-behind-a-connector-gateway)), it will call external
+connectors through the Gateway and mount as Convex components only org-local connectors such as
+`jive-connector-workpool-convex`.
 
-**Current implementation vs target** (`jive-abstract-organization` `0.48.0` at
-[e59d0a2](https://github.com/jive-sh/jive-abstract-organization/tree/e59d0a2c0ffa87e205a9359038b17303a06c6576/app)):
-the legacy `app/pipeline-sites` module and `/ci/pages/*` routes were removed in `0.48.0`
-([jive-sh/jive-abstract-organization#12](https://github.com/jive-sh/jive-abstract-organization/issues/12)), replaced by
-the generic connector CI routes. A static site now publishes through `POST /ci/connectors/discover` and
-`POST /ci/connectors/on`, with `jive-abstract-app-github-pages` `0.8.0+` and `jive-connector-github` `0.11.0+`
-([Static site publishing](#static-site-publishing-github-pages)). The following shipped modules remain **legacy
-deviations being removed**, not target architecture:
+**Current implementation vs target** (`jive-abstract-organization` `0.114.0` on `main` at
+[1882611](https://github.com/jive-sh/jive-abstract-organization/tree/188261152c2ea2ae2b2de5862baf652eb6cada65/app);
+`0.107.1` is the latest release on npm). These legacy modules are already gone:
+
+- `app/pipeline-sites` and the `/ci/pages/*` routes, removed in `0.48.0`
+  ([jive-sh/jive-abstract-organization#12](https://github.com/jive-sh/jive-abstract-organization/issues/12)). A static
+  site publishes through the generic connector routes instead, with `jive-abstract-app-github-pages` `0.8.0+` and
+  `jive-connector-github` `0.11.0+` ([Static site publishing](#static-site-publishing-github-pages)).
+- `app/connectors/npm-provision.ts` and its `/ci/package-registry/provision` route, removed in `0.63.0`. A package is
+  created through `packages.setup` on organization deploy instead
+  ([Organization-side resource wiring](#organization-side-resource-wiring-and-setup)).
+- The connector environment variables `connectorAppEnv` hardcoded (`WORKER_REPORT_URL`, `NPM_REGISTRY_URL`,
+  `CONVEX_OAUTH_*`, `JIRA_OAUTH_*`). Since `0.58.0`, it reads them from each connector's `jive.connector.environment`
+  manifest ([`app/connectors/install.ts`](https://github.com/jive-sh/jive-abstract-organization/blob/188261152c2ea2ae2b2de5862baf652eb6cada65/app/connectors/install.ts)).
+- `app/worker-access`, removed in `0.74.0` (the cutover to `@jive-sh/workflow-platform` `5.6.0`), and the
+  `/ci/compute/*` routes, removed in `0.98.0`: compute workers and filesystems run through `connectors:on`.
+
+These shipped modules remain **legacy deviations being removed**, not target architecture:
 
 | Shipped module | What it currently does | Why it is a legacy deviation |
 | --- | --- | --- |
-| [`app/connectors/npm-provision.ts`](https://github.com/jive-sh/jive-abstract-organization/blob/e59d0a2c0ffa87e205a9359038b17303a06c6576/app/connectors/npm-provision.ts) | npm-specific CI provisioning route (`/ci/package-registry/provision`) | Hardcodes `npm` in the organization abstract and runs package setup during package CI instead of via generic `setup` on organization deploy |
-| [`app/compute`](https://github.com/jive-sh/jive-abstract-organization/tree/e59d0a2c0ffa87e205a9359038b17303a06c6576/app/compute) | Compute/DigitalOcean-specific functions, launcher tables, and worker report routes (`/ci/compute/*`) | Provider-specific compute and launcher logic baked into the organization abstract |
-| `connectorAppEnv` in [`app/connectors/install.ts`](https://github.com/jive-sh/jive-abstract-organization/blob/e59d0a2c0ffa87e205a9359038b17303a06c6576/app/connectors/install.ts#L13-L26) | Hardcoded connector environment variables (`WORKER_REPORT_URL`, `NPM_REGISTRY_URL`, `CONVEX_OAUTH_*`, `JIRA_OAUTH_*`) | Leaks connector-specific environment schemas into `jive-abstract-organization` |
-| [`app/workflows`](https://github.com/jive-sh/jive-abstract-organization/tree/e59d0a2c0ffa87e205a9359038b17303a06c6576/app/workflows), [`app/comments`](https://github.com/jive-sh/jive-abstract-organization/tree/e59d0a2c0ffa87e205a9359038b17303a06c6576/app/comments), [`app/worker-access`](https://github.com/jive-sh/jive-abstract-organization/tree/e59d0a2c0ffa87e205a9359038b17303a06c6576/app/worker-access) | Workflow execution runtime, proposals, spending/admission controls, diagram comments, and worker-token/access APIs | Workflow runtime and UI concerns belong outside `jive-abstract-organization`'s generic wiring boundary |
-| [`app/dependencies`](https://github.com/jive-sh/jive-abstract-organization/tree/e59d0a2c0ffa87e205a9359038b17303a06c6576/app/dependencies) | In-org GitHub commit and lockfile-preparation machinery (`dependencies:add`) | Self-mutating repository dependency automation does not belong in the organization wiring abstract |
+| [`app/compute`](https://github.com/jive-sh/jive-abstract-organization/tree/188261152c2ea2ae2b2de5862baf652eb6cada65/app/compute) | Wires `@jive-sh/workflow-platform`'s compute functions: the HTTP route a compute worker reports its result on, and the compute launcher's readback | Compute launcher wiring baked into the organization abstraction |
+| [`app/workflows`](https://github.com/jive-sh/jive-abstract-organization/tree/188261152c2ea2ae2b2de5862baf652eb6cada65/app/workflows), [`app/comments`](https://github.com/jive-sh/jive-abstract-organization/tree/188261152c2ea2ae2b2de5862baf652eb6cada65/app/comments) | Wires `@jive-sh/workflow-platform` `7.0.0`'s workflow functions, workflow views, proposals and workflow comments under the organization's team authorization | Workflow runtime and UI concerns belong outside `jive-abstract-organization`'s generic wiring boundary |
+| [`app/dependencies`](https://github.com/jive-sh/jive-abstract-organization/tree/188261152c2ea2ae2b2de5862baf652eb6cada65/app/dependencies) | In-org GitHub commit and lockfile-preparation machinery (`dependencies:add`) | Self-mutating repository dependency automation does not belong in the organization wiring abstraction |

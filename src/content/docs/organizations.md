@@ -1,6 +1,6 @@
 ---
 title: Organizations & Teams
-description: Declarative organization IaC in TypeScript, the default admin team, IaC teams vs. database users, declarative 2FA requirements on resource actions, and CI/CD grant synchronization.
+description: Declarative organization IaC in TypeScript, the default admin team, IaC teams vs. database users, authorization in organization code, declarative 2FA requirements on resource actions, and CI/CD validation and deployment.
 ---
 
 Every Jive organization runs its own Convex server built with `jive-abstract-organization`, while hiding Convex
@@ -13,8 +13,9 @@ Just as `jive-abstract-library` compiles `src/` into a publishable `dist/` packa
 compiles `src/index.ts` into the deployable Convex app under `dist/` (`dist/convex.json` and `dist/convex/*.ts`). When a
 pull request opens, `jive-organization cicd audit` builds `dist/`, type-checks the generated Convex app, audits Convex
 database scans, and validates `organizationDefinition`. When `main` deploys, `jive-organization cicd deploy` builds
-`dist/`, pushes `dist/convex/`, and reconciles the declared team grants into the organization's Convex server through
-`teams:syncResourceGrants`.
+`dist/` and pushes `dist/convex/`. The declared teams, repository grants and workflow grants ship inside that code:
+the organization's server decides every connector call against them itself, and connectors hold no copy
+([Authorization in organization code](#authorization-in-organization-code)).
 
 ## Declarative organization IaC
 
@@ -28,12 +29,14 @@ handoff connects automatically), pass connectors into `resourceProvider` to cons
 
 | Primitive | Role |
 | --- | --- |
-| `createOrganization` | Top-level builder that assembles connectors, workflows, resource providers, resource groups, teams, declarative `twoFactor` rules, and optional runtime capabilities (`maybeWorkers`, `maybeCompute`, `maybeRepositoryAccounts`, `maybeDependencies`, `comments`, `proposals`, `maybeExtensions`) into an `organizationDefinition` |
+| `createOrganization` | Top-level builder that assembles connectors, workflows, resource providers, resource groups, teams, `repositoryGrants`, `workflowGrants`, declarative `twoFactor` rules, and optional runtime capabilities (`maybeWorkers`, `maybeCompute`, `maybeRepositoryAccounts`, `maybeDependencies`, `comments`, `proposals`, `maybeExtensions`) into an `organizationDefinition` |
 | `connector` | Declares a connected outside system (e.g. Convex, GitHub, npm, DigitalOcean, Cloudflare) with optional static `componentEnv` overrides; credentials stay sealed in the org's Convex keychain |
 | `resourceProvider` | Binds a typed resource provider (such as git hosting or package registry) to a declared `connector` const, exposing resource constructors and typed permission builders |
 | `resourceGroup` | Groups related resource consts into a named logical unit so permissions can be granted once across a set of resources |
 | `defineTeam` | Declares a named team and attaches provider resource permissions and `orgPermissions` to it |
 | `orgPermissions` | Typed organization-level capabilities (such as managing team memberships, approving deployments, or managing connectors and workflows) |
+| `defineRepositoryGrants` | Declares the resource permissions one repository's GitHub Actions jobs hold, by the repository's numeric GitHub ID: its deploy jobs (`scope: "deploy"`, optionally one environment) or its narrower CI jobs (`scope: "ci"`) |
+| `defineWorkflowGrants` | Declares the resource permissions one installed workflow holds, by the workflow's name |
 | `require2FA` | Declares resource provider actions that require fresh 2FA approval before executing, configured independently for `human` and `agent` callers |
 
 ### Example: `src/index.ts`
@@ -161,7 +164,7 @@ Jive draws a strict boundary between **what permissions a team has** and **which
 
 | Concern | Where it lives | How it changes |
 | --- | --- | --- |
-| **Connectors, providers, resources, resource groups, and teams** | **IaC** in `src/index.ts` | Edited in TypeScript, compiled into `dist/convex/`, reviewed in a PR, validated by `jive-organization cicd audit`, and reconciled on deploy |
+| **Connectors, providers, resources, resource groups, teams, and repository and workflow grants** | **IaC** in `src/index.ts` | Edited in TypeScript, compiled into `dist/convex/`, reviewed in a PR, validated by `jive-organization cicd audit`, and enforced by the deployed code |
 | **Users and team memberships** | **Database records** in the organization's own Convex server (`organizationTeamMemberships`) | Managed dynamically at runtime (for example, by an `admin` or an onboarding workflow); no PR or redeploy needed |
 
 Specifically:
@@ -176,6 +179,112 @@ Specifically:
   ([Sessions](/server/sessions/)), adding a user to `engineering` in `organizationTeamMemberships` immediately gives them
   every permission wired to `engineering`. Removing that membership revokes access immediately without rotating a single
   token on anyone's laptop.
+
+## Authorization in organization code
+
+**Built** in `jive-abstract-organization` `0.112.0`
+([jive-sh/jive-abstract-organization#77](https://github.com/jive-sh/jive-abstract-organization/pull/77), for
+[#64](https://github.com/jive-sh/jive-abstract-organization/issues/64)), with the matching connector contract in
+`jive-abstract-connector` `0.35.0` and `@jive-sh/workflow-platform` `7.0.0`. `0.112.0` and the later versions on this
+page are on the repository's `main` branch; npm's `latest` is still `0.107.1`.
+
+The organization's server makes every authorization decision, and a connector makes none:
+
+1. **The organization authenticates the caller**: a person's synced session, a GitHub Actions job's CI session, or a
+   workflow run's session.
+2. **It decides in its own code** whether that caller may run the action on the resource
+   ([`authorizeConnectorAction`](https://github.com/jive-sh/jive-abstract-organization/blob/188261152c2ea2ae2b2de5862baf652eb6cada65/app/connectors/authorization.ts#L705-L811)):
+   - a person holds the union of the grants of their teams, read from `organizationTeamMemberships`;
+   - a deploy job holds its repository's `defineRepositoryGrants` rules with `scope: "deploy"` (and, when a rule names
+     one, only in that GitHub environment);
+   - a narrower CI job holds only its repository's `scope: "ci"` rules, never the deploy rules;
+   - a workflow's run may act on the resource bound to each resource the workflow declares, within the permissions it
+     declares for it, and beyond that holds only the `defineWorkflowGrants` rules for that workflow;
+   - a CI job may always send its own `cicd` metrics to the organization's bound or default `observability.metric`
+     connection, and nothing else through that rule.
+
+   The Convex database is read only for the human state that changes at runtime (team memberships, bindings,
+   defaults). Every other rule is compiled from `src/index.ts`.
+3. **It calls the connector with `connection`, `organization` and the resource's immutable ID.** A resource name is
+   resolved to its immutable ID from the declared resources or the connector's `resolve` action, and the call fails
+   closed when they disagree or the ID can't be read.
+4. **The connector unseals that connection's credential and calls the outside system**, which enforces what the
+   account itself may reach. Since `jive-abstract-connector` `0.35.0`, a connector has no `allow`, `authorized` or
+   `caller`. Its deprecated `grants` table stays only so live deployments can drain it in bounded batches with
+   `connection.clearGrants({ limit? })` until it answers `{ done: true }`. A later release removes the table
+   ([README](https://github.com/jive-sh/jive-abstract-connector/blob/0fbdbe620ce3c72050bc1a633242a5f92f51d57f/README.md#L499-L505)).
+
+`0.112.0`, which adopts `@jive-sh/workflow-platform` `7.0.0`, removed the functions that used to copy grants into
+connectors: `teams:syncResourceGrants`, `connectors:allow`, `connectors:caller`, `compute:allow` and
+`workflows:provisionResource`.
+Deploy no longer runs `teams:syncResourceGrants`, even on a server that still exports it
+([deploy-hooks.test.ts](https://github.com/jive-sh/jive-abstract-organization/blob/188261152c2ea2ae2b2de5862baf652eb6cada65/test/deploy-hooks.test.ts#L546-L570)).
+Removing a permission from a team, a repository grant or a workflow grant in `src/index.ts` takes effect as soon as
+that deploy's code is live.
+
+### Repository and workflow grants
+
+A GitHub Actions job and a workflow get their permissions the way a team does, from the same typed permission
+builders:
+
+```ts
+import { Option } from "effect";
+import {
+  ORGANIZATION_DEFAULTS,
+  REPOSITORY_GRANTS_DEFAULTS,
+  createOrganization,
+  defineRepositoryGrants,
+  defineWorkflowGrants,
+} from "jive-abstract-organization";
+
+// Reuses declared connector, resourceProvider, resource, resourceGroup, and team consts
+const webAppDeploys = defineRepositoryGrants({
+  ...REPOSITORY_GRANTS_DEFAULTS, // scope: "deploy", no environment
+  repositoryId: "123456789", // the repository's numeric GitHub ID
+  maybeRepository: Option.some("acme/web-app"),
+  permissions: [npm.permissions.package.publish(corePackages)],
+});
+
+const commentAnswering = defineWorkflowGrants({
+  workflow: "commentAnswering",
+  permissions: [git.permissions.repository.read(coreRepos)],
+});
+
+export default createOrganization({
+  ...ORGANIZATION_DEFAULTS,
+  name: "acme",
+  connectors: [github, npmConnector],
+  resources: [coreRepos, corePackages],
+  teams: [engineering],
+  repositoryGrants: [webAppDeploys],
+  workflowGrants: [commentAnswering],
+});
+```
+
+`defineRepositoryGrants` throws on a `repositoryId` that isn't a numeric GitHub ID, and on a `scope: "ci"` rule that
+names an environment ([organization-declaration.ts](https://github.com/jive-sh/jive-abstract-organization/blob/188261152c2ea2ae2b2de5862baf652eb6cada65/src/shared/organization-declaration.ts#L922-L953)).
+
+### CI sessions: `POST /ci/session`
+
+A GitHub Actions job signs in to its organization once and uses the session for the rest of the job
+([`installCiHttp`](https://github.com/jive-sh/jive-abstract-organization/blob/188261152c2ea2ae2b2de5862baf652eb6cada65/app/ci-gate/http.ts#L117-L125)):
+
+- `POST /ci/session` takes the job's GitHub Actions ID token for the audience `jive-organization:<organization>`,
+  verifies it, admits a deploy job (`kind: "job"`) or a narrower shared-pipeline CI job (`kind: "ci-job"`) of one of the
+  organization's repositories, and answers `{ status: "authenticated", sessionToken, expiresAt, kind, holder }`.
+- The session is **stateless**: the token (`jive_org_ci.` prefix) is an HMAC-SHA256-signed payload, domain-separated
+  with `jive-ci-session-v1:`, naming the organization, the repository and its owner by their GitHub IDs, the workflow and
+  job refs, the ref and the event. No row is written, and every call re-checks the signature, expiry, organization and
+  the organization's GitHub owner ID
+  ([ci-session.ts](https://github.com/jive-sh/jive-abstract-organization/blob/188261152c2ea2ae2b2de5862baf652eb6cada65/app/session-sync/ci-session.ts#L14-L18)).
+- It expires at the earliest of one hour from now, the ID token's own expiry, and one hour after the ID token was issued
+  ([ci-session.ts](https://github.com/jive-sh/jive-abstract-organization/blob/188261152c2ea2ae2b2de5862baf652eb6cada65/app/session-sync/ci-session.ts#L119-L127)).
+- The public connector functions (`connectors:discover`, `connectors:on`, `connectors:call`, `connectors:issue`) take
+  only a session. The older `/ci/connectors/{discover,on,call,issue}` routes, which take the ID token on every call,
+  are deprecated and stay only until every client has moved.
+- `jive login --ci` is the client: it saves the session to `$RUNNER_TEMP/.jive-ci/session.json` for the job's later
+  steps ([jive README](https://github.com/jive-sh/jive/blob/a358c99c09b760ccc2b803ec15cb1868ea48e2f0/README.md#L407-L422)).
+  It is on `jive-sh/jive`'s `main` branch but not yet in a published `@jive-sh/jive` release (npm's `latest` is `0.49.0`).
 
 ## Declarative 2FA on resource actions
 
@@ -376,9 +485,8 @@ To keep approval prompts accurate without trusting caller-supplied descriptions 
 
 ## Observability and telemetry
 
-An organization connects an observability connector such as `jive-connector-maple` once in `src/index.ts`, grants team
-access to metrics and dashboards through `observability`, and can pair organization Convex extensions with that
-connector to track Convex deployment usage and reconcile dashboards from code.
+An organization connects an observability connector such as `jive-connector-maple` once in `src/index.ts` and grants
+team access to metrics and dashboards through `observability`.
 
 ### Wiring observability resources and grants
 
@@ -409,60 +517,17 @@ export const observabilityDashboards = observabilityProvider.resource("dashboard
 Once connected ([Connecting Maple](/resources/connect/#connecting-maple)), team members query metrics and manage
 dashboards through `jive org <org> on observability.*`, while [CI/CD step telemetry](/packages/cicd/#step-telemetry)
 (`cicd/ci.step.*`) and [workflow step telemetry](/workflows/#workflow-step-telemetry) (`workflows/workflow.step.*`)
-ingest automatically into the organization's bound `observability.metric` connector under ephemeral single-call grants.
+ingest automatically into the organization's bound `observability.metric` connector. Since `jive-abstract-organization`
+`0.112.0` the organization authorizes both in its own code, and the connector holds no grant for them
+([Authorization in organization code](#authorization-in-organization-code)).
 
-### Convex usage telemetry (`jive.convex.*`)
+### Convex usage telemetry and Maple dashboards
 
-**Built** in `jive-sh/organization` `0.59.0` via organization Convex extensions (`maybeExtensions`:
-[`convexTelemetry.ts`](https://github.com/jive-sh/organization/blob/ee94bc1946e65a8a45999e0e7418796739f919d7/src/extensions/convexTelemetry.ts),
-[`convexTelemetryModel.ts`](https://github.com/jive-sh/organization/blob/ee94bc1946e65a8a45999e0e7418796739f919d7/src/extensions/convexTelemetryModel.ts),
-and [`crons.ts`](https://github.com/jive-sh/organization/blob/ee94bc1946e65a8a45999e0e7418796739f919d7/src/extensions/crons.ts)).
-
-Every 5 minutes, a fail-open cron (`convexTelemetry:collectAndEmit`) reads current-month usage across every cloud
-deployment in the organization's connected Convex team (`backendHostConvex` `usage:teamUsage`) and emits a batch into
-the organization's namespace (`<org>`) through `maple` `metrics:ingestBatch` under a single-call ephemeral grant. Stored
-deployment snapshots (`convexUsageSnapshots`) advance only after Maple accepts the batch, so transient outages preserve
-exact deltas, and UTC calendar-month rollovers compute the new month's delta without a false spike.
-
-For each Convex usage metric, the emitter produces three series (tagged with `deployment`, `project`, `organization`,
-`environment`, and `seed_status`):
-
-| Series suffix | Kind | Measures |
-| --- | --- | --- |
-| `<stem>.monthly_total` | Gauge | Cumulative UTC calendar-month total |
-| `<stem>.interval_delta` | Counter | Non-negative increment since the previous accepted snapshot |
-| `<stem>.rate_per_hour` | Gauge | Instantaneous hourly burn rate (`delta / elapsedHours`) for spike alerting |
-
-Known Convex usage metrics map to deterministic `jive.convex.*` stems: `jive.convex.database_io_gb`,
-`jive.convex.function_calls`, `jive.convex.data_egress_gb`, `jive.convex.query_mutation_compute_gb_hours`,
-`jive.convex.action_compute_convex_gb_hours`, `jive.convex.action_compute_cpu_gb_hours`,
-`jive.convex.action_compute_node_js_gb_hours`, `jive.convex.search_query_gb`, and
-`jive.convex.ai_gateway_cost_dollars`. Each run also emits `jive.convex.scrape.deployments_total` (gauge, attributes
-`organization` and `status: "ok" | "error"`) so unavailable deployments surface visibly.
-
-### Declarative Maple dashboards
-
-**Built** in `jive-sh/organization` `0.59.0`
-([`observabilityDashboardSpec.ts`](https://github.com/jive-sh/organization/blob/ee94bc1946e65a8a45999e0e7418796739f919d7/src/extensions/observabilityDashboardSpec.ts),
-[`convexTelemetry.ts`](https://github.com/jive-sh/organization/blob/ee94bc1946e65a8a45999e0e7418796739f919d7/src/extensions/convexTelemetry.ts),
-and [`crons.ts`](https://github.com/jive-sh/organization/blob/ee94bc1946e65a8a45999e0e7418796739f919d7/src/extensions/crons.ts)).
-
-Dashboards are defined as typed `DashboardSpec` objects (`jive-resource-provider-observability`) in version-controlled
-TypeScript and reconciled hourly by `convexTelemetry:syncDashboards` (or on demand for one dashboard key via
-`convexTelemetry:syncDashboard`):
-
-- **Hash-gated idempotency:** Each spec's SHA-256 digest (`specHash`) is recorded in `observabilityDashboards`; unchanged
-  specs skip Maple API calls completely.
-- **Safe updates and fail-open behavior:** Updates pass `expectedVersion` for optimistic concurrency, fall back to
-  tag-based discovery if a dashboard was recreated or modified out of band, use single-call ephemeral grants, and fail
-  open if Maple is disconnected or `observability.dashboard` is not enabled on the connection.
-
-`jive-sh/organization` reconciles two managed dashboards:
-
-| Dashboard key | Namespace | Covers |
-| --- | --- | --- |
-| `cicd-pipeline-metrics` | `cicd` | CI/CD wall-clock time, average step durations, run counts, and failure rates across steps, repositories, and abstractions (`cicd/ci.step.*`) |
-| `jive-observability` | `<org>` | Unified three-stream overview combining Convex deployment spend, I/O, and compute (`jive.convex.*`), CI pipeline timings (`cicd/ci.step.*`), and workflow step wait, input, and execution durations (`workflows/workflow.step.*`) |
+**Removed** in `jive-sh/organization` `0.62.5`
+([c8814ce](https://github.com/jive-sh/organization/commit/c8814ced48adb9e89d87ea5dd3a9f7837f8590ab)). The organization's
+own Convex extensions that scraped Convex usage into `jive.convex.*` metrics and reconciled Maple dashboards on a cron
+are deleted. **Planned, not built:** native Convex Log Streams into Maple, with dashboards and monitors declared and
+applied at deploy time ([jive-sh/jive-abstract-organization#67](https://github.com/jive-sh/jive-abstract-organization/issues/67)).
 
 ## CI/CD validation and deployment
 
@@ -509,10 +574,9 @@ Runs on deploy after compiling `src/index.ts` into `dist/convex/`:
   organizations with `maybeCompute` `launcher: true`, executes an atomic single-query `computeLauncher:readback`
   check confirming the active `computePreparation` row, `computeSchedules` pointer, and scheduled `computeLauncher:wake`
   job are intact (`0.110.0+`).
-- Calls **`teams:syncResourceGrants`** on the organization's Convex server, reconciling the teams, provider resource
-  grants, and organization capabilities declared in `src/index.ts` with the live authorization state enforced
-  for every user, pipeline, and agentic workflow.
 
-Because `teams:syncResourceGrants` is declarative and idempotent, removing a permission or resource from a team in
-`src/index.ts` revokes the corresponding grant on the next deploy—keeping runtime access strictly aligned
-with your version-controlled source of truth.
+Deploy writes no grants anywhere. Since `0.112.0` the teams, repository grants, workflow grants and organization
+capabilities declared in `src/index.ts` are part of the pushed code, and the organization's server checks every call
+against them ([Authorization in organization code](#authorization-in-organization-code)). So removing a permission or
+resource from a team in `src/index.ts` revokes it the moment that deploy's code is live, keeping runtime access
+strictly aligned with your version-controlled source of truth.

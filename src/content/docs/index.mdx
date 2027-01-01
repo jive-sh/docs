@@ -58,7 +58,7 @@ dependencies across a polyrepo, triaging customer support, or reconciling financ
 
 ## Build in the open — a meritocratic marketplace for expertise
 
-Every Jive workflow, connector, resource provider, and abstract is an open-source package. Instead of every company
+Every Jive workflow, connector, resource provider, and abstraction is an open-source package. Instead of every company
 rebuilding the same brittle scripts and prompts behind closed doors, domain experts across engineering, security,
 support, finance, and operations can collaborate in the open to encode real best practices into reusable, auditable
 workflows.
@@ -88,8 +88,8 @@ actually compose. Jive unifies the operational backbone required to run an entir
   </Card>
   <Card title="Polyrepo workspaces & zero-YAML CI" icon="seti:git">
     Keep every library, app, server, connector, resource provider, and workflow in its own repository and version while
-    developing in one linked local checkout (`jive init` / `jive load`). Extend an [abstract](/packages/abstracts/) and
-    get a complete build, audit, plan, and deploy pipeline plus an editor-completed config schema—no hand-written CI
+    developing in one linked local checkout (`jive init` / `jive load`). Extend an [abstraction](/packages/abstracts/)
+    and get a complete build, audit, plan, and deploy pipeline plus an editor-completed config schema—no hand-written CI
     YAML.
   </Card>
   <Card title="Automated dependency orchestration" icon="random">
@@ -145,7 +145,7 @@ one cohesive backend and infrastructure layer per concern:
 | Layer | Concerns | Covered by |
 | --- | --- | --- |
 | **Local toolchain** | Package management, installs, runtime, linting, formatting, testing | **Bun** |
-| **Org infra, delivery & automation** | Templates/abstracts, IAM & sealed credentials, polyrepo & dependency orchestration, durable workflows & provider APIs | **Jive** |
+| **Org infra, delivery & automation** | Templates/abstractions, IAM & sealed credentials, polyrepo & dependency orchestration, durable workflows & provider APIs | **Jive** |
 | **App backend & runtime** | Reactive databases, isolated components, queues, scheduled jobs, file storage, durable state | **Convex** |
 
 ### Core architectural principles
@@ -153,7 +153,7 @@ one cohesive backend and infrastructure layer per concern:
 <CardGrid>
   <Card title="Everything is a package" icon="puzzle">
     Libraries, apps, servers, connectors, resource providers, and workflows are all npm packages. Even each *kind* of
-    package is a package—an [abstract](/packages/abstracts/)—so anyone can publish a new kind.
+    package is a package—an [abstraction](/packages/abstracts/)—so anyone can publish a new kind.
   </Card>
   <Card title="Teams in IaC, people in the DB" icon="open-book">
     Resource graphs, connectors, workflows, and team permissions live in version-controlled TypeScript (`src/index.ts`,

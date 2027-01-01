@@ -11,7 +11,7 @@ Two layers work together in one coherent system:
 
 - **Org backend & developer platform:** declarative organization IaC in TypeScript, team-based zero-credential IAM with
   sealed connectors, vendor-agnostic resource providers, polyrepo workspaces (`jive` CLI), shared CI/CD pipelines via
-  abstracts, automated dependency orchestration, and resource provisioning.
+  abstractions, automated dependency orchestration, and resource provisioning.
 - **Durable workflow & provider platform:** typed, BPMN-backed workflows running on Convex and cloud compute that
   automate work across every domain—from PR reviews and dependency rollouts to customer support and finance—plus a
   per-organization model provider API so you can chat with Jive and let it proactively turn recurring work into
@@ -29,9 +29,9 @@ one cohesive system from day one:
 
 | Inspiration | What Jive brings | Where to read more |
 | --- | --- | --- |
-| **Pulumi** | Declarative organization & resource IaC in TypeScript: connectors, resource providers, resource groups, and teams validated in CI and reconciled on deploy | [Organizations & Teams](/organizations/), [Provisioning](/resources/provision/) |
+| **Pulumi** | Declarative organization & resource IaC in TypeScript: connectors, resource providers, resource groups, and teams validated in CI, with declared resources set up on deploy and team permissions enforced in the organization's own code | [Organizations & Teams](/organizations/), [Provisioning](/resources/provision/) |
 | **Renovate** | Dependency orchestration: exact version pinning, tracked lockfile preparation, and coordinated updates across independent packages | [Dependency orchestration](#dependency-orchestration-across-independent-packages) |
-| **Nx** | Multi-repo workspaces & unified pipelines: keep every package in its own repository while developing in one linked checkout and shipping via shared abstracts | [CLI](/cli/#workspace-layout), [Abstracts](/packages/abstracts/), [CI/CD hooks](/packages/cicd/) |
+| **Nx** | Multi-repo workspaces & unified pipelines: keep every package in its own repository while developing in one linked checkout and shipping via shared abstractions | [CLI](/cli/#workspace-layout), [Abstractions](/packages/abstracts/), [CI/CD hooks](/packages/cicd/) |
 | **Okta** | Centralized team-based identity, permissions, and org-held credentials: no secrets on developer laptops or in CI; joining a team immediately grants the permissions you need | [Organizations & Teams](/organizations/), [Sessions](/server/sessions/), [Credentials](/resources/credentials/) |
 | **Bifrost** | Per-org model provider & personalized agent interface: an inference API per organization backed by a default workflow that proactively compiles recurring work into permanent workflows | [Every org gets its own provider workflow](#every-org-gets-its-own-provider-workflow), [Workflows](/workflows/) |
 
@@ -55,7 +55,7 @@ Modern stacks have steadily collapsed fragmented tooling into opinionated, cohes
 | Package management & installs | **Bun** | Dependency installation, lockfiles, and package scripts |
 | Runtime | **Bun** | Running TypeScript and JavaScript locally and in CI |
 | Linting, formatting & testing | **Bun** | Code quality, formatting, and fast test execution |
-| Templates | **Jive** | [Abstracts](/packages/abstracts/) that scaffold new packages and own shared config schemas |
+| Templates | **Jive** | [Abstractions](/packages/abstracts/) that scaffold new packages and own shared config schemas |
 | Workflows & provider APIs | **Jive** | Shared [CI/CD pipelines](/packages/cicd/), durable typed [workflows](/workflows/), and per-org model provider endpoints |
 | Deploy & dependency orchestration | **Jive** | Declarative [resource provisioning](/resources/provision/), dependency pinning, lockfile prep, and coordinated rollouts across repositories |
 | Authz & access control | **Jive** | Team-based permissions in [organization IaC](/organizations/), passkey/OIDC [sessions](/server/sessions/), and sealed org credentials |
@@ -129,8 +129,8 @@ Jive solves both internal access control and third-party code trust at the archi
 
 ## A first look
 
-A package gets its whole pipeline by extending an abstract. Here an npm library extends `jive-abstract-library`: its
-six CI/CD scripts call the abstract's CLI, and its `jive` block holds the library's own settings.
+A package gets its whole pipeline by extending an abstraction. Here an npm library extends `jive-abstract-library`: its
+six CI/CD scripts call the abstraction's CLI, and its `jive` block holds the library's own settings.
 
 ```json
 {
@@ -152,7 +152,7 @@ six CI/CD scripts call the abstract's CLI, and its `jive` block holds the librar
 The repository's only CI file is a standard `.github/workflows/pipeline.yml` that calls Jive's shared pipeline.
 Each push to `main` builds, tests, and publishes the library to npm, skipping the publish when the version is already
 there ([CI/CD hooks](/packages/cicd/)). Its `tsconfig.json` is one line, `{ "extends": "jive-abstract-library/tsconfig.json" }`,
-which applies the strict checks every package built with the abstract shares ([Abstracts](/packages/abstracts/)).
+which applies the strict checks every package built with the abstraction shares ([Abstractions](/packages/abstracts/)).
 
 ## Agents and workflows in the cloud
 
@@ -161,15 +161,16 @@ An automated workflow shouldn't stop when its author closes a laptop. Compute is
 provisions ephemeral workers from its compute provider and hands each worker a short-lived, workflow-scoped session
 beside a person's passkey and a pipeline's GitHub OIDC identity ([Sessions](/server/sessions/)).
 
-## Build in the open: a meritocratic marketplace for workflows, connectors, and abstracts
+## Build in the open: a meritocratic marketplace for workflows, connectors, and abstractions
 
-Everything in Jive is an open-source npm package, and **every kind of package is itself a package**: an *abstract*,
+Everything in Jive is an open-source npm package, and **every kind of package is itself a package**: an *abstraction*,
 `jive-abstract-<kind>`, implements the six CI/CD hooks for that kind, owns the config schema an extending package fills
-in, and scaffolds new packages of the kind. Kinds built today include `jive-abstract-library` (npm libraries and CLIs),
-`jive-abstract-organization` (an organization's Convex server and IaC), `jive-abstract-backend-convex`,
-`jive-abstract-app-expo`, `jive-abstract-app-cloudflare-pages`, `jive-abstract-app-github-pages`,
-`jive-abstract-connector`, `jive-abstract-resource-provider`, and `jive-abstract-agentic-workflow`
-([Abstracts](/packages/abstracts/)).
+in, and scaffolds new packages of the kind. Kinds built today include `jive-abstract-abstraction` (abstractions
+themselves), `jive-abstract-library` (npm libraries and CLIs), `jive-abstract-organization` (an organization's Convex
+server and IaC), `jive-abstract-backend-convex` (Convex backends), `jive-abstract-backend-cloudflare` (Cloudflare
+Workers and D1 backends), `jive-abstract-app-expo` (Expo apps), `jive-abstract-app-cloudflare-pages` and
+`jive-abstract-app-github-pages` (static sites on Cloudflare Pages and GitHub Pages), `jive-abstract-connector`,
+`jive-abstract-resource-provider`, and `jive-abstract-agentic-workflow` ([Abstractions](/packages/abstracts/)).
 
 **Resources** follow the same contract/implementation split. A **resource provider** defines one vendor-agnostic kind
 of outside system (`git-host`, `package-registry`, `compute`, `observability`, `static-site-host`, `task-board`,
@@ -193,7 +194,7 @@ version, and pipeline, and Jive supplies what a monorepo would:
   submodules at `packages/<package name>` ([Workspace layout](/cli/#workspace-layout)). The packages in it are linked to
   each other, so each one runs its workspace dependencies from their checkouts while its own lockfile and CI stay as
   they are ([Workspace links](/cli/#workspace-links)).
-- **One way to ship:** every repository runs the same pipeline through its abstract.
+- **One way to ship:** every repository runs the same pipeline through its abstraction.
 - **Resources instead of shared code:** a package declares the resources it needs and the organization's providers
   supply them, so nothing has to live in the same repository to work together.
 
@@ -223,6 +224,6 @@ lockfile preparation; full multi-package **version sets** are *planned*.
 ## Next
 
 - Read [Organizations & Teams](/organizations/) to see how connectors, resource providers, resource groups, and team
-  permissions are declared in TypeScript and reconciled on deploy.
+  permissions are declared in TypeScript and enforced by the organization's own server.
 - Explore [Workflows](/workflows/) for BPMN compilation, graph engineering, and live activity views.
 - Browse the [API reference](/reference/) for every contract Jive's packages, CLI, daemon, and server agree on.

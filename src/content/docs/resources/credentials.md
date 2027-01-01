@@ -7,10 +7,16 @@ A package's deploy needs a credential for the outside system it publishes to: an
 each organization's credential once. The shared pipeline's deploy job asks Jive for it, and Jive decides from the job's
 GitHub Actions ID token whether to hand it over. So no repository keeps a connector secret of its own.
 
-Today Jive's main server holds the npm connector and its token, and it checks the job's ID token. In the design decided
-on 2026-12-02, connectors run in the organization's own server, which checks its own repositories' ID tokens and lets
-their jobs call its connectors
-([How an organization adds a connector](/resources/connect/#how-an-organization-adds-a-connector)).
+Credentials come from two places today:
+
+- **Jive's main server** holds the legacy npm connector and its token, checks the job's ID token, and hands the token to
+  the shared pipeline's Setup Secrets step ([What a deploy job does](#what-a-deploy-job-does)).
+- **The organization's own server**, where the design decided on 2026-12-02 puts every connector, checks its own
+  repositories' ID tokens and lets their jobs call its connectors
+  ([How an organization adds a connector](/resources/connect/#how-an-organization-adds-a-connector)). A deploy job asks
+  it for a credential scoped to one resource, which a connector's `connection.issue` mints
+  ([Credentials an organization's server issues](#credentials-an-organizations-server-issues)), or has the connector do
+  the write itself, as static site publishing does.
 
 **Decided** (Alex, 2026-11-29): "we need to work towards a jive api which venda the right connector tokens to the
 asking pipeline based on the pipeline step permissions from the OIDC token because it's not sustainable for me to
@@ -21,7 +27,7 @@ continually mint new npm tokens." **Built** for npm in `@jive-sh/server` 0.18.0 
 
 1. The deploy job's Setup Secrets step receives the deploy task's `requiredSecrets` list from `jive:cicd:deploy:plan`.
    Each secret the repository sets comes from the repository. The step asks Jive for every other one
-   ([setup-secrets.ts](https://github.com/jive-sh/jive/blob/80babab83fe1ef013ebd2391dde69a7e9a268de9/.github/actions/setup-secrets/setup-secrets.ts)).
+   ([setup-secrets.ts](https://github.com/jive-sh/jive/blob/a358c99c09b760ccc2b803ec15cb1868ea48e2f0/.github/actions/setup-secrets/setup-secrets.ts)).
 2. The job requests a GitHub Actions ID token with audience `https://api.jive.sh` and signs in with it
    (`pipelineSessions:signIn`, [Sessions](/server/sessions/#signing-a-pipeline-in)).
 3. It calls `connectorCredentials:issue` with its session and the variables it needs:
@@ -43,7 +49,7 @@ continually mint new npm tokens." **Built** for npm in `@jive-sh/server` 0.18.0 
 ## Who may hold a credential
 
 Jive decides from the job's own claims, never from what the repository says
-([connectorPermissions.ts](https://github.com/jive-sh/server/blob/1650e7239e72afbc868f8f3516726c46d7ab6e80/convex/model/connectorPermissions.ts)).
+([connectorPermissions.ts](https://github.com/jive-sh/server/blob/b65f37ea060267d5449b874751b0acfdcd597d0b/convex/model/connectorPermissions.ts)).
 npm's token goes only to a job that:
 
 | Claim | Must be | Refuses |
@@ -74,13 +80,14 @@ There are two npm credential paths during the transition to organization-owned c
   a verified deploy job exchanges its GitHub Actions ID token (audience `npm:registry.npmjs.org`) through
   `connection.issue` for a short-lived, per-package `NPM_TOKEN` via npm trusted publishing. Under the 2026-12-26
   organization-wiring decision ([Provisioning](/resources/provision/#organization-side-wiring-and-setup-on-deploy)),
-  wiring a repository's `package-registry.package` resource to its `git-host.repository` resource calls `setup` on the
-  bound connector at **organization deploy time**—creating the package and registering trusted publishing then, rather
-  than during package CI—so `jive-abstract-library` stays registry-independent and speaks only to
-  `package-registry.package` via `@jive-sh/jive`. The CI-time `/ci/package-registry/provision` route currently shipped
-  in `jive-abstract-organization`'s
-  [`app/connectors/npm-provision.ts`](https://github.com/jive-sh/jive-abstract-organization/blob/849f1210cc678a6a39ec7440db1b00fc2abcf946/app/connectors/npm-provision.ts)
-  is a legacy deviation being removed. Central-server org passkey
+  wiring a repository's `package-registry.package` resource to its `git-host.repository` resource calls
+  `packages.setup` on the bound connector at **organization deploy time**—creating the package and registering trusted
+  publishing then, rather than during package CI—so `jive-abstract-library` stays registry-independent and speaks only
+  to `package-registry.package` via `@jive-sh/jive`. An organization declares the pair under
+  `jive.organization.namedResources`, and its deploy runs the setup
+  ([Organization-side resource wiring](/resources/providers/#organization-side-resource-wiring-and-setup)). The CI-time
+  `/ci/package-registry/provision` route and its `app/connectors/npm-provision.ts` module were removed from
+  `jive-abstract-organization` in `0.63.0`. Central-server org passkey
   endpoints (`signingPasskey`, `accountKeys.orgKeychain`, `POST /org-passkey/npm`) are retired
   ([jive-sh/server#7](https://github.com/jive-sh/server/pull/7)), and the manual "Approve on npm" / 5-minute 2FA skip UI
   is retired ([jive-sh/app#13](https://github.com/jive-sh/app/pull/13)). Live provider-side verification of the
@@ -108,21 +115,74 @@ files to `gh-pages` itself:
 
 - A deploy job (`repository:<id>`) publishes only under the organization's `publish` grant on its own site, pinned to
   the repository's GitHub ID.
-- A pull request's or a build's job (`ci-job:<id>`) is refused every write, whatever it was granted.
+- A pull request's or a build's job (`ci-job:<id>`) is refused every write by released connectors, whatever it was
+  granted. On `main`, where the organization checks every permission, it receives only the organization's `ci` grants.
 - A publish never changes the site's `CNAME`; changing the domain takes `administer`.
 
-The steps, operations and limits: [Static site publishing](/resources/providers/#static-site-publishing-github-pages).
-`jive-connector-github` 0.9.x and 0.10.x issued an SSH deploy key through `POST /ci/connectors/issue` instead; starting
-in 0.11.0 it no longer does, and its `connection.issue` refuses every grant.
+GitHub Pages has no pull request previews, and `jive-abstract-app-github-pages` refuses `previews: true`: a repository
+has one GitHub Pages site. The steps, operations and limits:
+[Static site publishing (GitHub Pages)](/resources/providers/#static-site-publishing-github-pages).
+`jive-connector-github` 0.9.x and 0.10.x issued an SSH deploy key through `POST /ci/connectors/issue` for publishing;
+starting in 0.11.0 it no longer does. Its `connection.issue` still refuses `site` `publish`, and issues a GitHub token
+only for repository and organization grants
+([Credentials an organization's server issues](#credentials-an-organizations-server-issues)).
+
+## Cloudflare Pages
+
+**Built** (`jive-resource-provider-static-site-host` `0.4.0+` for previews, `jive-connector-cloudflare` `0.6.1+`, and
+`jive-abstract-app-cloudflare-pages` `0.1.0+`). Cloudflare Pages is also a system where Jive issues no credential to
+the job: the organization's Cloudflare connector, holding the sealed Cloudflare sign-in, uploads and deploys the files
+itself. A site's repository keeps no `CLOUDFLARE_API_TOKEN`, and the shared pipeline stays at `contents: read` and
+`id-token: write`. This site, `docs.jive.sh`, deploys this way with `previews: true`.
+
+- A push or manual run on `main` publishes production with the `publish` permission: `publishedFiles`, `stageFiles`,
+  `publish` and `publication`.
+- A pull request's job (`ci-job:<id>`) publishes an isolated preview at `https://pr-<number>.<project>.pages.dev/`
+  with only the `preview` permission: `stagePreviewFiles`, `publishPreview` and `previewPublication`. `preview` can't
+  publish production, and `publishPreview` refuses the production branch.
+- Attaching the production custom domain takes `administer` on the site, and pointing its DNS `CNAME` at the Pages
+  project takes `write` on the `domain-host.recordSet`. Only a production deploy does either.
+
+The steps, operations and guarantees:
+[Static site publishing (Cloudflare Pages)](/resources/providers/#static-site-publishing-cloudflare-pages).
+
+## Credentials an organization's server issues
+
+**Built.** A deploy job (`repository:<id>`: the shared pipeline's deploy job on `main` after a push or manual run)
+calls `POST /ci/connectors/issue` on its organization's own server with a connection and one resource grant,
+`{ resourceType, instance, permission }`. The organization checks the job's grant, and the connector's
+`connection.issue` mints a credential for that one resource: it refuses `*`, and it never returns the connection's own
+token. A pull request's or a build's job (`ci-job:<id>`) can't call this route.
+
+| Connector | Grant | Variables | Lasts | What the credential can do |
+| --- | --- | --- | --- | --- |
+| [`jive-connector-github`](https://github.com/jive-sh/jive-connector-github/blob/ca582fe73a9024fd249883cadc0aae60ed0d2ccd/README.md#what-a-connection-can-do) | `read` or `write-source` on a `git-host.repository`; `administer` on a `git-host.organization` | `GITHUB_TOKEN` | 1 hour | A GitHub App installation token. On a repository grant, it covers only that repository; on an organization grant, every repository the installation reaches in that organization. `read` gives read access to `contents`, `metadata` and `checks`. `write-source` and `administer` give write access to `contents`, `pull_requests` and `issues` and read access to `metadata`. |
+| [`jive-connector-cloudflare`](https://github.com/jive-sh/jive-connector-cloudflare/blob/7443c1c6d38ae5ee95e4edcbdfc25f560b9cea86/README.md#resource-reference) | `deploy` on a `backend-host.deployment` (a Worker name) | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | 5 minutes | A Cloudflare account API token with the Workers Scripts Write and D1 Write permission groups. Cloudflare's account-token policies select an account, not one Worker, so the token can write every Worker and D1 database in the account until it expires. |
+| [`jive-connector-convex`](https://github.com/jive-sh/jive-connector-convex/blob/fa6ad291050fd82be3e07a5a02eddafd82229669/README.md) | `deploy` on a `backend-host.server` | `CONVEX_DEPLOY_KEY` | 1 hour on a Convex account connection; no expiry set by Jive on a deployment-key connection | On a Convex account connection, a new key that may only push code to, and run functions on, the organization's recorded production deployment. On a deployment-key connection, the stored key, with all its permissions. |
+| [`jive-connector-npm`](https://github.com/jive-sh/jive-connector-npm/blob/cba4158083fc3ea123c0b1dbec15f539a38721ee/README.md) `0.3.0+` | `publish` on a `package-registry.package` | `NPM_TOKEN` | npm's short-lived trusted-publishing token | Publishes that one package ([npm](#npm)). |
+
+- **GitHub.** Only a GitHub App connection (`jive-app` or `custom-app`) issues a token. A personal account connection
+  (`individual-account`, OAuth) answers `refused`, because GitHub has no narrower token to give. Without the App's
+  private key, the connector answers `unavailable`. Before issuing for a pinned repository grant, the connector checks
+  that GitHub still has the pinned immutable ID at `owner/name`, without following a redirect.
+- **Cloudflare.** The connector reads back the new token's expiry and permission groups before it returns the token.
+  For an unpinned grant, it first creates a minimal placeholder Worker if the named Worker doesn't exist yet; a grant
+  pinned to an immutable ID refuses a mismatch and never creates one. The sign-in must have **Account API Token
+  Provisioning** turned on
+  ([Connect an account](https://github.com/jive-sh/jive-connector-cloudflare/blob/7443c1c6d38ae5ee95e4edcbdfc25f560b9cea86/README.md#connect-an-account)). `jive-abstract-backend-cloudflare`
+  (`0.4.2`) deploys this way when the repository sets no Cloudflare token: `jive-sh/skill-sync-service` keeps no
+  Cloudflare repository secret and gets a new token for each deploy.
+- **Connectors that issue nothing.** `jive-connector-maple`, `jive-connector-jira`, `jive-connector-typesafe` and
+  `jive-connector-digitalocean` answer `unavailable` or `refused` for every grant: callers use them through the
+  organization's server instead.
+
+`jive-connector-github` `0.26.0`, `jive-connector-cloudflare` `0.11.0` and `jive-connector-convex` `0.9.0` are on
+`main`. The latest releases on npm are `0.25.0`, `0.10.0` and `0.8.0`, which issue the same credentials.
 
 ## Next connectors
 
-**Proposed**, not built. Each is one module implementing the `Connector` interface Jive's main server has today
-([connectors.ts](https://github.com/jive-sh/server/blob/1650e7239e72afbc868f8f3516726c46d7ab6e80/convex/model/connectors.ts)): the variables it
-provides, its permission rule and how it reads the organization's credential. Under the 2026-12-02 design these modules
-go with the connectors, into the organization's own server. The pipeline needs no change.
+**Proposed**, not built.
 
 | Connector | Variable | Replaces |
 | --- | --- | --- |
-| Cloudflare | `CLOUDFLARE_API_TOKEN` | The one-hour OAuth access token kept as a repository secret of `jive-sh/skill-sync-service`; the organization's server would refresh it ([Connecting an account](/resources/connect/)) |
 | Expo | `EXPO_TOKEN` | The Expo token in each app repository |
