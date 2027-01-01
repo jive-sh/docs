@@ -135,7 +135,7 @@ Organizations that need custom Convex tables, HTTP routes, or module overrides b
 `maybeExtensions` in `createOrganization` pointing at a local directory (for example `src/extensions/`), which
 `jive-organization cicd build` merges cleanly into `dist/convex/` without bringing back boilerplate platform files.
 Organizations that configure `maybeDependencies` (`OrganizationDependenciesConfig`) can also opt into
-`verifyPublicSourceHead` (boolean, default `false`, `jive-abstract-organization` `0.108.0+`).
+`verifyPublicSourceHead` (boolean, default `false`, `jive-abstract-organization` `0.109.0+`).
 
 Notice how values flow directly as TypeScript constants:
 
@@ -295,7 +295,7 @@ Who may approve or deny a challenge depends on the caller category:
 ### Cryptographic WebAuthn verification and passkey sync
 
 **Built** in `jive-abstract-organization` `0.99.0` (with Convex `action`-based `twoFactor:approve` and Android passkey
-origins in `0.101.0`, and synced originating `deviceName` in `0.107.0`). By default, `twoFactor:approve` performs
+origins in `0.101.0`, synced originating `deviceName` in `0.107.0`, and resolved `connectionId` binding in `0.113.0`). By default, `twoFactor:approve` performs
 WebAuthn Level 3 §7.2 cryptographic assertion verification in Web Crypto for `method: "passkey"` and `"webauthn"`
 (accepted via `verification.assertion` or a JSON-encoded `verification.proof`):
 
@@ -343,14 +343,15 @@ WebAuthn Level 3 §7.2 cryptographic assertion verification in Web Crypto for `m
 
 Every 2FA approval is cryptographically bound to the exact action payload and the approving account:
 
-- **`argsHash` and `step` binding:** `argsHash` is the lowercase hex SHA-256 digest of the canonical JSON (recursively
+- **`argsHash`, `connectionId`, and `step` binding:** `argsHash` is the lowercase hex SHA-256 digest of the canonical JSON (recursively
   sorted keys) of the action's arguments excluding auth/approval transport fields (`sessionToken`,
-  `twoFactorApprovalId`). Both `argsHash` and `step` are part of the challenge `fingerprint`, preventing replay across
-  different argument payloads, workflow steps, or runs.
+  `twoFactorApprovalId`). `argsHash`, canonical resolved `connectionId` (`<mount>:<componentConnection>`, `0.113.0+`),
+  and `step` are all part of the challenge `fingerprint`, preventing replay across different connections, argument
+  payloads, workflow steps, or runs.
 - **Bound `webAuthnChallenge`:** derived as `base64url(SHA-256("jive-2fa-v1:" + canonicalJson(...)))`, domain-separated
   with `jive-2fa-v1:` and binding `organization`, `challengeId`, `challengeNonce` (32-byte random base64url nonce),
-  `actor`, `requestedBy`, `approverAccountId`, `provider`, `resourceType`, `connectorMount`, `instance`, `permission`,
-  `functionName`, `step`, `argsHash`, and `expiresAt`.
+  `actor`, `requestedBy`, `approverAccountId`, `provider`, `resourceType`, `connectorMount`, `connectionId` (`0.113.0+`),
+  `instance`, `permission`, `functionName`, `step`, `argsHash`, and `expiresAt`.
 
 To keep approval prompts accurate without trusting caller-supplied descriptions or exposing secrets,
 `TwoFactorChallengeSummary` responses (`twoFactor:listPending`, `twoFactor:getChallenge`, `twoFactor:approve`, and
@@ -362,6 +363,7 @@ To keep approval prompts accurate without trusting caller-supplied descriptions 
 | `actionLabel` | Plain human-readable action label (for example `"Commit source"` for `commitSource`) |
 | `resourceTypeLabel` | Plain human-readable resource type label (prefers the connector schema `label`, for example `"Repository"`) |
 | `targetLabel` | Clear human-readable target label (declared resource name or concrete instance ID, or `"All <plural>"` / `"Organization-wide (<connectorMount>)"`—never raw `"*"`) |
+| `connectionId` | Optional canonical resolved connection identifier (`<mount>:<componentConnection>`) bound to the challenge and approval (`jive-abstract-organization` `0.113.0+`) |
 | `deviceId` | Optional originating device ID from `syncedSessions` for human requests |
 | `deviceName` | Optional human-readable originating device name from `syncedSessions` (`@jive-sh/server` `0.89.0+` `sessionSync` `upsert`/`snapshot`, preferring nickname over OS name), exposed on `TwoFactorChallengeSummary` (`twoFactor:listPending`, `twoFactor:getChallenge`, `twoFactor:approve`, `twoFactor:deny`) and `two_factor_required` responses (`jive-abstract-organization` `0.107.0+`) |
 | `serverNow` | Server epoch timestamp (`number`, in milliseconds) returned on `TwoFactorChallengeSummary` alongside `expiresAt` so mobile and web clients can compute accurate expiry countdowns regardless of local device clock skew |
@@ -503,6 +505,10 @@ Runs on deploy after compiling `src/index.ts` into `dist/convex/`:
 - Provisions/verifies the organization's Convex deployment target.
 - Pushes the generated `dist/convex/` functions and schema (including `organizationTeamMemberships`).
 - Completes any pending initial Git-host or Convex self-connection handoff from `organizations:create`.
+- Runs post-deploy readback verifying every declared connector mount and installed workflow (`0.105.0+`), and for
+  organizations with `maybeCompute` `launcher: true`, executes an atomic single-query `computeLauncher:readback`
+  check confirming the active `computePreparation` row, `computeSchedules` pointer, and scheduled `computeLauncher:wake`
+  job are intact (`0.110.0+`).
 - Calls **`teams:syncResourceGrants`** on the organization's Convex server, reconciling the teams, provider resource
   grants, and organization capabilities declared in `src/index.ts` with the live authorization state enforced
   for every user, pipeline, and agentic workflow.
