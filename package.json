@@ -10,14 +10,15 @@
     "jive:cicd:build": "jive-app-cloudflare-pages cicd build",
     "jive:cicd:audit": "jive-app-cloudflare-pages cicd audit",
     "jive:cicd:deploy:plan": "jive-app-cloudflare-pages cicd deploy-plan",
-    "jive:cicd:upload-artifacts": "jive-app-cloudflare-pages cicd upload-artifacts",
+    "jive:cicd:upload-artifacts": "jive-app-cloudflare-pages cicd upload-artifacts && PLAYWRIGHT_BROWSERS_PATH=\"${RUNNER_TEMP:-.e2e}/playwright-browsers\" ./node_modules/.bin/playwright install --only-shell chromium && PLAYWRIGHT_BROWSERS_PATH=\"${RUNNER_TEMP:-.e2e}/playwright-browsers\" bun run screenshots",
     "jive:cicd:deploy": "jive-app-cloudflare-pages cicd deploy",
     "dev": "astro dev",
     "dev:schema": "jive-app-cloudflare-pages dev",
     "start": "astro dev",
     "build": "astro build",
     "preview": "astro preview",
-    "astro": "astro"
+    "astro": "astro",
+    "screenshots": "bun e2e/screenshots/run.ts"
   },
   "dependencies": {
     "@astrojs/starlight": "^0.42.8",
@@ -36,6 +37,9 @@
     }
   },
   "devDependencies": {
-    "jive-abstract-app-cloudflare-pages": "0.3.0"
+    "@effect/platform-bun": "^4.2.2",
+    "@types/bun": "^1.5.0",
+    "jive-abstract-app-cloudflare-pages": "0.3.0",
+    "playwright": "1.66.1"
   }
 }
