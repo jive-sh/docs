@@ -24,5 +24,17 @@ push and pull request:
 - On `main`, `jive:cicd:deploy` publishes `Production` to `https://docs.jive.sh/` using `publishedFiles`, `stageFiles`,
   `publish`, and `publication`.
 
+During `Assemble & Plan Deploy` (before any preview or production deploy runs), `jive:cicd:upload-artifacts` runs
+`bun run screenshots` (`e2e/screenshots/run.ts`) for the [Figma visual spec](https://www.figma.com/design/D24xUV299q5AvWwx5BjnbG).
+It serves `dist/` locally and, with Playwright's Chromium, captures every HTML page of the build at a phone's width
+(390×844 at 2×) and a desktop's (1440×900). On `/introduction/` it also captures the search dialog with results and with
+none, and the light theme picked from the theme picker. On the phone it adds the open menu and the open table of
+contents. Each example of the home page's workflow showcase is captured as well. The capture fails, gating deployment,
+if a page of `src/content/docs/` or a sidebar entry of `astro.config.mjs` has no built page, if a content page is in no
+sidebar entry, or if a picture is missing, does not open as a PNG of the expected size, or shows the wrong content. The
+pictures and `manifest.json` are written to `docs-screenshots/` (never into `dist/`, so Cloudflare Pages never serves
+them) and uploaded with the run's `build-output` artifact. The manifest gives each route, state and viewport its file,
+with the package version, the full commit SHA and the CI run.
+
 The organization's Cloudflare connector (`jive-connector-cloudflare`) holds the Cloudflare credentials sealed in the
 organization's Convex server, so the repository keeps no deploy secret and the CI job holds no Cloudflare credential.

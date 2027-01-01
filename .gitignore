@@ -2,3 +2,7 @@ node_modules/
 dist/
 .astro/
 package.schema.json
+
+# The CI screenshot capture: Chromium, and the screenshots and manifest it writes
+.e2e/
+docs-screenshots/
