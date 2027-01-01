@@ -36,10 +36,10 @@ const RunEnvironment = Schema.Struct({
 });
 
 const commitSha = (environment: typeof RunEnvironment.Type): Effect.Effect<string, string> => {
-  const fromContext = Option.map(environment.JIVE_PIPELINE_CONTEXT, (context) => context.sourceCommitSha);
-  const fromEnv = Option.orElse(environment.SCREENSHOTS_COMMIT_SHA, () => environment.GITHUB_SHA);
-  const resolved = Option.orElse(fromContext, () => fromEnv);
-  return Option.match(resolved, {
+  const maybeFromContext = Option.map(environment.JIVE_PIPELINE_CONTEXT, (context) => context.sourceCommitSha);
+  const maybeFromEnv = Option.orElse(environment.SCREENSHOTS_COMMIT_SHA, () => environment.GITHUB_SHA);
+  const maybeResolved = Option.orElse(maybeFromContext, () => maybeFromEnv);
+  return Option.match(maybeResolved, {
     onNone: () => Effect.fail("The run's environment names no full commit SHA (JIVE_PIPELINE_CONTEXT, SCREENSHOTS_COMMIT_SHA, or GITHUB_SHA)"),
     onSome: (sha) => Effect.succeed(sha),
   });
@@ -53,7 +53,7 @@ const SiteServer = pipe(
 
 const listFiles = Effect.fn(function* (folder: string): Effect.fn.Return<ReadonlyArray<string>, string, FileSystem.FileSystem> {
   const fs = yield* FileSystem.FileSystem;
-  return yield* pipe(fs.readDirectory(folder, { recursive: true }), Effect.mapError((error) => `Cannot list ${folder}: ${error.message}`));
+  return yield* Effect.mapError(fs.readDirectory(folder, { recursive: true }), (error) => `Cannot list ${folder}: ${error.message}`);
 });
 
 const sha256 = (bytes: Uint8Array): string => new Bun.CryptoHasher("sha256").update(bytes).digest("hex");
@@ -72,9 +72,9 @@ const takeShot = Effect.fn(function* (browser: Browser, origin: string, shot: Sh
   const fs = yield* FileSystem.FileSystem;
   const label = `Missing image: ${shot.route.path} (${shot.stateName}) at ${shot.viewport.name}`;
   const path = `${OUTPUT_DIR}/${shot.file}`;
-  const taken = yield* pipe(Effect.scoped(capture(browser, origin, shot)), Effect.mapError((problem) => `${label}: ${problem}`));
-  const size = yield* pipe(verifyPng(taken.bytes, sizeRange(shot)), Effect.mapError((problem) => `${label}: the screenshot ${problem}`));
-  yield* pipe(fs.writeFile(path, taken.bytes), Effect.mapError((error) => `${label}: cannot write ${path}: ${error.message}`));
+  const taken = yield* Effect.mapError(Effect.scoped(capture(browser, origin, shot)), (problem) => `${label}: ${problem}`);
+  const size = yield* Effect.mapError(verifyPng(taken.bytes, sizeRange(shot)), (problem) => `${label}: the screenshot ${problem}`);
+  yield* Effect.mapError(fs.writeFile(path, taken.bytes), (error) => `${label}: cannot write ${path}: ${error.message}`);
   yield* Effect.log(`Captured ${shot.file}: ${size.width}x${size.height}`);
   return { shot, width: size.width, height: size.height, sha256: sha256(taken.bytes), navigationPaths: taken.navigationPaths };
 });
@@ -84,22 +84,18 @@ const runUrl = (environment: typeof RunEnvironment.Type): string =>
 
 const program = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
-  const environment = yield* pipe(
-    Schema.decodeUnknownEffect(RunEnvironment)(process.env),
-    Effect.mapError((error) => `The run's environment is not what CI sets: ${formatIssue(error.issue)}`),
-  );
+  const decodeEnv = Schema.decodeUnknownEffect(RunEnvironment)(process.env);
+  const environment = yield* Effect.mapError(decodeEnv, (error) => `The run's environment is not what CI sets: ${formatIssue(error.issue)}`);
   const commit = yield* commitSha(environment);
-  const packageText = yield* pipe(fs.readFileString("package.json"), Effect.mapError((error) => `Cannot read package.json: ${error.message}`));
-  const packageJson = yield* pipe(
-    Schema.decodeUnknownEffect(Schema.fromJsonString(PackageJson))(packageText),
-    Effect.mapError((error) => `package.json names no package and version: ${formatIssue(error.issue)}`),
-  );
+  const packageText = yield* Effect.mapError(fs.readFileString("package.json"), (error) => `Cannot read package.json: ${error.message}`);
+  const decodePackage = Schema.decodeUnknownEffect(Schema.fromJsonString(PackageJson))(packageText);
+  const packageJson = yield* Effect.mapError(decodePackage, (error) => `package.json names no package and version: ${formatIssue(error.issue)}`);
   const builtFiles = yield* listFiles(SITE_DIR);
   const contentFiles = yield* listFiles(CONTENT_DIR);
   const routes = builtRoutes(builtFiles);
   const plan = capturePlan({ routes, examples: EXAMPLE_WORKFLOWS });
   const emptied = Effect.andThen(fs.remove(OUTPUT_DIR, { recursive: true, force: true }), fs.makeDirectory(OUTPUT_DIR));
-  yield* pipe(emptied, Effect.mapError((error) => `Cannot empty ${OUTPUT_DIR}: ${error.message}`));
+  yield* Effect.mapError(emptied, (error) => `Cannot empty ${OUTPUT_DIR}: ${error.message}`);
 
   const origin = yield* HttpServer.addressFormattedWith((address) => Effect.succeed(address));
   const browser = yield* launchBrowser;
@@ -130,8 +126,9 @@ const program = Effect.gen(function* () {
     failures,
   };
   const manifestPath = `${OUTPUT_DIR}/${MANIFEST_FILE}`;
-  const manifestText = yield* pipe(Schema.encodeEffect(ManifestJson)(manifest), Effect.mapError((error) => `Cannot encode the manifest: ${error.message}`));
-  yield* pipe(fs.writeFileString(manifestPath, `${manifestText}\n`), Effect.mapError((error) => `Cannot write ${manifestPath}: ${error.message}`));
+  const encodeManifest = Schema.encodeEffect(ManifestJson)(manifest);
+  const manifestText = yield* Effect.mapError(encodeManifest, (error) => `Cannot encode the manifest: ${error.message}`);
+  yield* Effect.mapError(fs.writeFileString(manifestPath, `${manifestText}\n`), (error) => `Cannot write ${manifestPath}: ${error.message}`);
 
   yield* Effect.forEach(failures, (failure) => Effect.logError(failure));
   if (failures.length > 0) return yield* Effect.fail(`${failures.length} coverage or verification failures; ${manifestPath} lists them`);
