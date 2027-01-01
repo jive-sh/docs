@@ -174,7 +174,7 @@ const showExample = Effect.fn(function* (page: Page, example: Example): Effect.f
   if (summary.trim() !== example.summary.trim()) return yield* Effect.fail(`The ${example.id} example shows another example's summary`);
   const stage = showcase.locator("[data-wf-stage]");
   yield* playwright(`The ${example.id} diagram did not show its first step`, () => stage.getByText(example.firstStep).first().waitFor());
-  yield* playwright(`The ${example.id} diagram drew no line`, () => stage.locator("svg.wires path").first().waitFor());
+  yield* playwright(`The ${example.id} diagram drew no line`, () => stage.locator("svg.wires path[d]").first().waitFor({ state: "attached" }));
   return [];
 });
 
