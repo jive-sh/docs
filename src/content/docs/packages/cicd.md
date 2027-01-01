@@ -4,7 +4,7 @@ description: How any package gets a pipeline from Jive without writing GitHub Ac
 ---
 
 **Built.** Every Jive package defines six scripts in its `package.json`, and Jive's shared GitHub Actions pipeline
-runs them. Nobody writes Actions YAML for a package; extending an abstract supplies all six.
+runs them. Nobody writes Actions YAML for a package; extending an abstraction supplies all six.
 
 | Hook | Runs in | Inputs | Output | Does |
 | --- | --- | --- | --- | --- |
@@ -13,7 +13,7 @@ runs them. Nobody writes Actions YAML for a package; extending an abstract suppl
 | `jive:cicd:audit` | `build` (`Build & Audit (<id>)`) | `GITHUB_TOKEN`, `JIVE_BUILD_TARGET`, `JIVE_PIPELINE_CONTEXT` | `void` | Typechecks, lints, and tests the current target |
 | `jive:cicd:deploy:plan` | `assemble` (`Assemble & Plan Deploy`) | `JIVE_PIPELINE_CONTEXT` | `UnifiedDeployPlan` JSON on stdout | Plans all deploy tasks, environments, URLs, runners, secrets, and ordering for the run |
 | `jive:cicd:upload-artifacts` | `assemble` (`Assemble & Plan Deploy`) | `JIVE_PIPELINE_CONTEXT` | `void` | Prepares workspace files before Jive uploads `build-output` |
-| `jive:cicd:deploy` | `deploy` (`<task.name>`) | `JIVE_DEPLOY_ENVIRONMENT`, `JIVE_PIPELINE_CONTEXT` | `void` | Deploys through `@jive-sh/jive` after `jive login --cicd` (built today: also runs `jive provision`; target: cross-resource `setup` runs on organization deploy) |
+| `jive:cicd:deploy` | `deploy` (`<task.name>`) | `JIVE_DEPLOY_ENVIRONMENT`, `JIVE_PIPELINE_CONTEXT` | `void` | Deploys through `@jive-sh/jive` (cross-resource `setup` runs on organization deploy) |
 
 ## Pipeline jobs
 
@@ -108,13 +108,16 @@ jive repository; this page summarizes it.
 each repository's resources to specific connectors/accounts (`<connector>.<id>`, falling back to the default connector
 for that `<resource-provider>`) and run resource `setup` operations—such as wiring `package-registry.package` to
 `git-host.repository` to create the package and register trusted publishing—when the **organization deploys**, rather
-than during package CI. Package abstracts such as `jive-abstract-library` stay completely registry-independent and speak
-only to `package-registry.package` through `@jive-sh/jive` ([Provisioning](/resources/provision/)).
+than during package CI. Package abstractions such as `jive-abstract-library` stay completely registry-independent and
+speak only to `package-registry.package` through `@jive-sh/jive` ([Provisioning](/resources/provision/)).
 
-**Current implementation:** today's deploy hook still follows the earlier 2026-11-01 design (`jive login --cicd`
-followed by `jive provision` / `packages:provision` for npm packages during package CI). The npm-specific CI route
-`app/connectors/npm-provision.ts` currently shipped in `jive-abstract-organization` is a legacy deviation being removed
-([Organization boundary](/resources/providers/#organization-boundary-current-implementation-vs-target)).
+**Current implementation:** deploy-time resource `setup` runs on organization deploy through
+`connectors:runDeploySetup` (`jive-abstract-organization` `0.35.0+`), and both `jive provision`
+(`@jive-sh/jive` `0.36.0`) and `app/connectors/npm-provision.ts` (`jive-abstract-organization` `0.63.0`) have been
+removed. Legacy central-server npm credentials remain available through `jive user login --cicd` and
+`connectorCredentials:issue` for repositories not yet migrated to organization-server trusted publishing
+([Credentials for pipelines](/resources/credentials/#npm),
+[Organization boundary](/resources/providers/#organization-boundary-current-implementation-vs-target)).
 
 ## Step telemetry
 
@@ -131,11 +134,11 @@ and sub-step timing helpers (`withCiStepTiming` and `recordCiStepTiming`).
 
 When a hook runs in CI (`CI=true`/`1` or `GITHUB_ACTIONS=true`, unless opted out with `JIVE_CI_TELEMETRY_DISABLED=1`):
 
-1. The outermost abstraction hook sets `JIVE_CI_TELEMETRY_ACTIVE=1` (preventing double-emission when an abstract
+1. The outermost abstraction hook sets `JIVE_CI_TELEMETRY_ACTIVE=1` (preventing double-emission when an abstraction
    delegates to `runLibraryHook`) and creates a hook-scoped NDJSON timing file at `JIVE_CI_STEP_TIMINGS_FILE`.
 2. Individual sub-steps append timings to that file—for example `build:compile`, `build:install-local`,
-   `audit:manifest`, `audit:tsc`, `audit:test`, `audit:renovate`, `audit:platform-artifact`, and custom abstract lint or
-   audit phases.
+   `audit:manifest`, `audit:tsc`, `audit:test`, `audit:renovate`, `audit:platform-artifact`, and custom abstraction lint
+   or audit phases.
 3. On exit, the hook builds one low-cardinality batch under namespace `cicd` and pipes it to the vendor-agnostic CLI
    command:
 

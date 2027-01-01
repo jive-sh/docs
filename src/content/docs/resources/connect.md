@@ -139,8 +139,9 @@ signing passkey and registers it on the provider once.
 
 - **Keys live on each organization's own Convex server.** `jive-abstract-organization@0.33.0` stores the organization's
   P-256 passkey root key, per-`rpId` passkey records, and Ed25519 SSH key sealed under `CONNECTION_KEY` (`keys:*`).
-  People, the Jive app, and `jive-daemon` authenticate with an `organizations:accessToken` bearer token; scoped compute
-  workers authenticate through `workerOf`. Central-server `signingPasskey`, `accountKeys.orgKeychain`, and `POST /org-passkey/npm` are retired
+  People, the Jive app, and `jive-daemon` authenticate with synced organization sessions (`jive_org_…`,
+  `jive-abstract-organization` `0.83.0+`); scoped compute workers authenticate with compute worker sessions
+  (`jive_org_compute.`, replacing `workerOf`, removed in `0.83.0`). Central-server `signingPasskey`, `accountKeys.orgKeychain`, and `POST /org-passkey/npm` are retired
   ([jive-sh/server#7](https://github.com/jive-sh/server/pull/7)).
 - **A connector signs only for the sites it declares** (`jive-abstract-organization` 0.36.0+). A connector's identity
   lists its sites in `passkeySites`, such as `www.npmjs.com` for npm. On each deploy the organization's server gives each
@@ -259,12 +260,9 @@ Provider flow above, which works across mobile and desktop without requiring a b
 
 ### Legacy remnants
 
-**Legacy (not used in v1):** `jive-daemon` (installed by `@jive-sh/jive`) still ships `jive-native-host`, which Chrome
-and Chromium could start on macOS and Linux to relay messages from the retired extension to `~/.jive/jive-daemon.sock`
-([protocol.ts](https://github.com/jive-sh/jive/blob/fc7ac076f46e489f4028186b4ce8053e332622d9/src/modules/extension-daemon/protocol.ts)).
-The extension repository ([jive-sh/extension](https://github.com/jive-sh/extension), `0.2.1`) is **marked for deletion**
-and is not an active Jive package; its proof-of-concept GitHub sign-in panel, npm page-step, and security-key hook
-modules are unused by the v1 flow.
+**Removed:** `jive-native-host` was removed from `@jive-sh/jive` in
+[0.35.0](https://github.com/jive-sh/jive/commit/ad125ecc461ca9f4c4a0b958ce7d47f3d88590b2), and `jive-daemon` cleans up
+any leftover Chrome native-messaging manifest. The `jive-sh/extension` repository no longer exists.
 
 ## An OAuth sign-in as the credential
 

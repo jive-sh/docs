@@ -1,12 +1,12 @@
 ---
 title: Workflows
-description: What a workflow on Jive is, how it is drawn as a BPMN diagram, and how work on Jive is designed as a graph of workflows.
+description: What a workflow on Jive is, its step kinds, how it is drawn as a BPMN diagram, where its steps run, how people review and comment on it, and how work on Jive is designed as a graph of workflows.
 ---
 
-An agentic workflow on Jive is a durable process: tasks move through steps, and each step is code, an agent call or
-another workflow. Designing that work (the workflows, their steps, and how tasks flow between them) is **graph
-engineering**. This page says what a workflow is, how one is drawn and built, what its views show, and where Jive's
-workflows are going.
+An agentic workflow on Jive is a durable process: tasks move through steps, and each step is code, a classifier's
+decision, an agent call, a wait for a person, or another workflow. Designing that work (the workflows, their steps, and
+how tasks flow between them) is **graph engineering**. This page says what a workflow is, how one is drawn and built,
+where its steps run, how people see, review and comment on it, and where Jive's workflows are going.
 
 Each part is marked **Built** (in code today, linked), **Decided** (Alex decided it; where it is code still to be
 built, the part says "not built") or **Direction** (where Alex has said Jive is going, with no design decided).
@@ -14,15 +14,66 @@ built, the part says "not built") or **Direction** (where Alex has said Jive is 
 ## One concept at every depth
 
 **Decided** (Alex, 2026-11-19: "workflows all the way down"; 2026-11-27: "a workflow is a workflow. there's no "type"
-of workflow"). **Built** in `@jive-sh/workflow-platform` 1.0.0
-([README](https://unpkg.com/@jive-sh/workflow-platform@1.4.9/README.md)). A workflow is steps, and a step is code, an
-agent or another workflow. The outermost workflow is an ordinary workflow too:
+of workflow"). **Built** in `@jive-sh/workflow-platform` since 1.0.0 (7.1.0 today,
+[README](https://github.com/jive-sh/workflow-platform/blob/d25de97b17a6267e045c4ee6a4990b50880cac02/README.md#L1-L6)).
+A workflow is steps, and a step is code, an agent or another workflow. The outermost workflow is an ordinary workflow
+too:
 
 - There is no separate grouping beside steps. A group of steps is a step that is itself a workflow (Alex, 2026-11-21:
   "there should be no separate concept of a phase or level").
 - Every workflow has the same parts: a task schema, a queue on every line, budgets, end states and records. There is
   no type of workflow to branch on.
 - Before a concept is added to the platform, the need is expressed with workflows and steps.
+
+## Step kinds
+
+**Built** in `@jive-sh/workflow-platform`
+([step builders](https://github.com/jive-sh/workflow-platform/blob/d25de97b17a6267e045c4ee6a4990b50880cac02/src/definition/workflow.ts#L200-L221),
+[activities](https://github.com/jive-sh/workflow-platform/blob/d25de97b17a6267e045c4ee6a4990b50880cac02/src/definition/workflow.ts#L160-L174)).
+A worker runs code and agent steps. An agent step takes one unit of its workflow's agent budget, and a code step takes
+one unit of its CPU budget
+([step.ts](https://github.com/jive-sh/workflow-platform/blob/d25de97b17a6267e045c4ee6a4990b50880cac02/src/definition/step.ts#L86-L90)).
+A sub-workflow step runs inside Convex and takes neither. Two kinds of code step say who really does the work: a
+classifier, or a person.
+
+| Step | Declared with | Does the work | What it costs |
+| --- | --- | --- | --- |
+| Code | `step.code` | The step's own code: fetch, check, match, post | CPU budget, no tokens |
+| Decision | `step.decision`, with a `decision` model group and an `activity` holding its question | The step's code asks a small classifier from its model group (such as Jev), and returns one of the step's end states | CPU budget, the classifier's call |
+| Agent | `step.agent`, with an `agent` model group | A model, under a turn limit and the scopes the step declares | Agent budget and its tokens |
+| Human | `step.code` with `activity.kind: "human"` | A person. The diagram shows the step as theirs, and the task waits at an end state until a change event carrying their input resumes it | CPU budget, no tokens |
+| Sub-workflow | A step that is another workflow | That workflow's own steps | Its own budgets |
+
+A model group lists the workflow resources and exact model IDs a decision or agent step may use, in order of
+preference. The organization binds each resource to a connector account and picks the first choice that is available
+([Agent models and Decision models](https://github.com/jive-sh/workflow-platform/blob/d25de97b17a6267e045c4ee6a4990b50880cac02/README.md#L1214-L1257)):
+
+```ts
+import type { ModelGroups } from "@jive-sh/workflow-platform"
+
+const generation = { provider: "agentic", type: "generative-inference", permissions: ["generate"] } as const
+const resources = {
+  primary: generation,
+  backup: generation,
+  evaluator: { provider: "classifier", type: "classifier", permissions: ["classify"] },
+} as const
+
+const modelGroups = {
+  writing: {
+    kind: "agent",
+    title: "Drafting",
+    choices: [
+      { resource: "primary", model: "claude-opus-4-6" },
+      { resource: "backup", model: "claude-opus-4-6" },
+    ],
+  },
+  checking: { kind: "decision", choices: [{ resource: "evaluator", model: "jev" }] },
+} as const satisfies ModelGroups<typeof resources>
+```
+
+The landing page's workflow examples use all four runnable kinds. In PR Reviewer, `classifyRisk` is a decision step
+that sends routine changes to a code step that approves them and high-risk changes to an agent review. In Dependency
+Rollouts, `maintainerReview` is a human step that waits for the package owner.
 
 ## Graph engineering
 
@@ -41,15 +92,15 @@ work by hand hides the gaps the project exists to show. So:
 
 ## A workflow is a BPMN diagram
 
-**Built.** A workflow package writes its steps as code and draws each workflow as a BPMN 2.0 diagram
-([jive-abstract-agentic-workflow](https://github.com/jive-sh/jive-abstract-agentic-workflow/blob/6f89702b56ac42ff5b2ea6091fc04621252aa484/README.md#L37-L62),
-0.1.0 on npm; its README calls it a working draft). Alex, 2026-11-27: "events are supposed to be the start of workflows
-as in circles just like in bpmn". The diagram is the workflow's contract: every element binds to the package's code by an explicit `jive:`
-attribute, never by its label, so renaming a step's box changes nothing it does. Abridged from the abstract's
-[sample](https://github.com/jive-sh/jive-abstract-agentic-workflow/blob/6f89702b56ac42ff5b2ea6091fc04621252aa484/src/template/workflows/sample-workflow.bpmn):
+**Built.** A workflow package writes its steps as Effect code and draws each workflow as a BPMN 2.0 diagram
+([jive-abstract-agentic-workflow](https://github.com/jive-sh/jive-abstract-agentic-workflow/blob/999f1e574009115acbf85bbc9a50c2044d36bb4a/README.md#L1-L15),
+0.16.1). Alex, 2026-11-27: "events are supposed to be the start of workflows as in circles just like in bpmn". The
+diagram is the workflow's contract: every element binds to the package's code by an explicit `jive:` attribute, never by
+its label, so renaming a step's box changes nothing it does. Abridged from the abstraction's
+[sample](https://github.com/jive-sh/jive-abstract-agentic-workflow/blob/999f1e574009115acbf85bbc9a50c2044d36bb4a/src/template/workflows/sample-workflow.bpmn):
 
 ```xml
-<bpmn:startEvent id="taskArrives" name="a task arrives" jive:kind="task" jive:schema="sampleTask" />
+<bpmn:startEvent id="taskArrives" name="Greeting requested" jive:kind="task" jive:schema="sampleTask" />
 <bpmn:serviceTask id="greet" name="Greet" jive:kind="code" jive:export="greet" />
 <bpmn:endEvent id="endGreeted" name="greeted" jive:end="greeted" />
 ```
@@ -57,17 +108,38 @@ attribute, never by its label, so renaming a step's box changes nothing it does.
 | In the workflow | In the diagram |
 | --- | --- |
 | A task arrives, a field changes, a timer ticks, a request, an item joins a declared list | A start event (a circle), `jive:kind` `task`, `change`, `timer`, `request` or `list` |
-| A code step, an agent step, a sub-workflow | A service task, a task or a call activity, `jive:kind` `code`, `agent` or `workflow` |
-| A decision on a step's end states | An exclusive gateway, one line out per end state |
-| An end state | An end event |
+| A code step, a decision step or a human step | A service task, `jive:kind="code"`: the step's export (`step.code` or `step.decision`) says which |
+| An agent step | A task, `jive:kind="agent"` |
+| A sub-workflow, or one sub-workflow task per entry of a list field | A call activity, `jive:kind="workflow"` (with `jive:each` for one task per entry) |
+| A decision on a step's end states | An exclusive gateway, `jive:ends` naming the step, one line out per end state |
+| A loop capped at a number of trips | A line out of an end state with `jive:limit` and `jive:giveUp` |
+| An end state | An end event, `jive:end` |
 
-The full contract, with every attribute, is in
-[the abstract's README](https://github.com/jive-sh/jive-abstract-agentic-workflow/blob/6f89702b56ac42ff5b2ea6091fc04621252aa484/README.md#L37-L81).
+A decision step is drawn like any code step. In the abstraction's
+[Answer a comment fixture](https://github.com/jive-sh/jive-abstract-agentic-workflow/blob/999f1e574009115acbf85bbc9a50c2044d36bb4a/src/fixtures/limited-loop/src/index.ts#L21-L35),
+`checkReply` is a `step.decision` drawn as
+`<bpmn:serviceTask id="checkReply" name="Check reply" jive:kind="code" jive:export="checkReply">`. Its gateway
+routes `again` back to the drafting step at most twice. The full contract, with every attribute, is in
+[the abstraction's README](https://github.com/jive-sh/jive-abstract-agentic-workflow/blob/999f1e574009115acbf85bbc9a50c2044d36bb4a/README.md#L139-L163).
 
 **Built: the compiler.** `jive-agentic-workflow compile` checks each diagram against what the package exports (a missing
 export, a step drawn as the wrong element, an end state with nowhere to go) and reports every problem with its file and
 line. It then writes the workflow as a call of `@jive-sh/workflow-platform`'s `Workflow.make`. A workflow package's
 deploy only publishes it as a library (Alex, 2026-11-28: "the deploy of a workflow just publishes a library").
+
+## Jive's published workflows
+
+**Built.** Jive's own workflows are public packages built with `jive-abstract-agentic-workflow`. The `jive-sh`
+organization installs all five
+([src/index.ts](https://github.com/jive-sh/organization/blob/50e4657c4066cd694b55ee2df76c05cc4a02687e/src/index.ts#L21-L27)):
+
+| Package | What it does |
+| --- | --- |
+| [`jive-agentic-workflow-comment-answering`](https://github.com/jive-sh/jive-agentic-workflow-comment-answering) | A comment left on a workflow diagram element becomes a task. The agent answers it or posts a plan, and an approved plan is carried out |
+| [`jive-agentic-workflow-skill-refinement`](https://github.com/jive-sh/jive-agentic-workflow-skill-refinement) | One feedback item becomes a tested change to the synced skills |
+| [`jive-agentic-workflow-dependency-updates`](https://github.com/jive-sh/jive-agentic-workflow-dependency-updates) | Checks Renovate pull requests against invariants, runs CI, migrates consumers within a retry budget, merges under repository policy, verifies releases and tracks adoption downstream |
+| [`jive-agentic-workflow-compute-check`](https://github.com/jive-sh/jive-agentic-workflow-compute-check) | Proves an organization's compute path by running a step on a machine its launcher starts |
+| [`jive-agentic-workflow-command-doc-maintenance`](https://github.com/jive-sh/jive-agentic-workflow-command-doc-maintenance) | Keeps the Contents list of a project tab in a shared document up to date |
 
 ## What a workflow runs in
 
@@ -78,42 +150,97 @@ deploy only publishes it as a library (Alex, 2026-11-28: "the deploy of a workfl
   organization's default connector for `<resource-provider>`) and running resource `setup` operations at organization
   deploy time ([Organization boundary](/resources/providers/#organization-boundary-current-implementation-vs-target)).
 - **Built today (legacy deviations being removed):** two layers
-  ([README](https://github.com/jive-sh/jive-abstract-organization/blob/849f1210cc678a6a39ec7440db1b00fc2abcf946/README.md#what-it-provides)):
-  a workflow's engine is a Convex component (`@jive-sh/workflow-platform`), and `jive-abstract-organization` currently
-  bundles workflow execution runtime, workflow comments, compute launching, and worker-access modules (`app/workflows`,
-  `app/comments`, `app/compute`, `app/worker-access`) inside the organization Convex app. Those workflow runtime,
-  comment, compute, and worker-access modules are legacy deviations being removed from `jive-abstract-organization`.
-  Organizations declare their installed workflows in `src/index.ts` (for example in
-  [jive-sh/organization](https://github.com/jive-sh/organization/blob/main/src/index.ts)), and
-  `jive-organization cicd build` compiles the Convex component mounts and function wrappers into `dist/convex/`.
+  ([README](https://github.com/jive-sh/jive-abstract-organization/blob/188261152c2ea2ae2b2de5862baf652eb6cada65/README.md#L181-L230)):
+  a workflow's engine is a Convex component (`@jive-sh/workflow-platform`), installed once per workflow, and
+  `jive-abstract-organization` currently bundles workflow execution runtime, workflow comments and compute launching
+  (`app/workflows`, `app/comments`, `app/compute`) inside the organization Convex app. Those modules are legacy
+  deviations being removed from `jive-abstract-organization`. Organizations declare their installed workflows in
+  `src/index.ts` (for example in
+  [jive-sh/organization](https://github.com/jive-sh/organization/blob/50e4657c4066cd694b55ee2df76c05cc4a02687e/src/index.ts)),
+  and `jive-organization cicd build` compiles the Convex component mounts and function wrappers into `dist/convex/`.
+  Every call a workflow's run makes to a connector is authorized in organization code
+  ([Authorization in organization code](/organizations/#authorization-in-organization-code)).
+
+## Where steps run
+
+**Built.** Workers take tasks from the organization's Convex server and run the code and agent steps, and
+sub-workflow steps run inside Convex
+([README](https://github.com/jive-sh/workflow-platform/blob/d25de97b17a6267e045c4ee6a4990b50880cac02/README.md#L1-L6)).
+A worker is one of two kinds:
+
+- **A machine you run yourself**, such as a laptop serving workflows through skill-sync, runs the platform's worker loop
+  (`workOnce`, `workUntilIdle` or `workForever`). Since 6.9.0 it subscribes to the `waiting` query for the steps it
+  serves instead of asking for work on a timer.
+- **A compute worker** (2.3.0) is a machine the platform starts for a step that declares one (`maybeMachine`: its
+  image, module, and how many may run at once), on a `compute.worker` resource the organization binds to a pool on its
+  compute connector, such as `jive-connector-digitalocean`. The platform's launcher starts machines for waiting tasks
+  within the workflow's budgets and removes idle ones once their runs finish, unless the workflow keeps them warm
+  (`keepWarm`, 6.2.0). Since 7.0, the platform, not the connector, checks which machines the launcher may start, read
+  and remove
+  ([Steps on compute workers](https://github.com/jive-sh/workflow-platform/blob/d25de97b17a6267e045c4ee6a4990b50880cac02/README.md#L528-L534),
+  [Upgrading to 7.0](https://github.com/jive-sh/workflow-platform/blob/d25de97b17a6267e045c4ee6a4990b50880cac02/README.md#L35-L52)).
+  `jive-agentic-workflow-compute-check` proves that path end to end for an organization.
+
+**Built as separate packages:** the workpool resource provider
+([`jive-resource-provider-workpool`](https://github.com/jive-sh/jive-resource-provider-workpool)) and its default Convex
+connector ([`jive-connector-workpool-convex`](https://github.com/jive-sh/jive-connector-workpool-convex)) coordinate a
+mixed fleet of laptops, pods and cloud machines. Each machine registers its own device record, renews it with a slow
+heartbeat, and watches a live query of the tasks assigned to it. The workpool assigns queued tasks to eligible online
+machines and reassigns expired claims. `@jive-sh/workflow-platform` formats a step's repository affinity as the
+`<repo>#<branch>` key a workpool matches against the machines that hold it warm. Choosing a machine by what it holds
+is still open
+([jive-sh/workflow-platform#42](https://github.com/jive-sh/workflow-platform/issues/42)).
 
 ## Seeing a workflow
 
-**Built** (`@jive-sh/workflow-platform` 1.2.0,
-[dashboard README](https://unpkg.com/@jive-sh/workflow-platform@1.4.9/dashboard/README.md)). `mountWorkflowView` draws
-one workflow's diagram in a page, laid out top to bottom like an activity diagram, with:
+**Built** (`@jive-sh/workflow-platform` dashboard, 3.0 and later,
+[dashboard README](https://github.com/jive-sh/workflow-platform/blob/d25de97b17a6267e045c4ee6a4990b50880cac02/dashboard/README.md)).
+`mountActivity` draws one workflow's diagram as an activity diagram, and `mountWorkflowInspection` mounts the
+inspection panel beside it:
 
-- the tasks at every step and line, or the time, tokens or cost, picked in a dropdown;
-- a pie splitting that metric across the steps;
-- a panel for the step or line clicked: its tasks, stats, latest runs and transcripts.
+- the tasks at every step and line now (**In progress**), or where finished tasks went and how long they took
+  (**Finished**);
+- each decision and agent step's model group, with the active model and connector;
+- a pie splitting the current tasks, time, tokens or cost across the steps;
+- a panel for the step or line selected: its tasks, stats, latest runs and transcripts.
 
-**Built as display only:** the view reads a workflow and can't change one. A diagram is edited in a BPMN editor such as
-bpmn-js, outside Jive.
+The Jive app's Workflows tab shows each installed workflow this way, read from the organization's own server.
+
+## Reviewing a workflow: proposals and comments
+
+**Built.** People review a workflow on its diagram, and the workflow that answers comments is itself a Jive workflow.
+
+- **Proposals** (`jive-abstract-organization` 0.9.0): a proposal is another definition of one of the organization's
+  workflows, kept under a ref (a branch name or `pull/<number>`) beside the version it runs. It is drawn and commented on,
+  never run. Where proposals come from (a pull request's build, a branch, an agent's design) is not decided yet
+  ([README](https://github.com/jive-sh/jive-abstract-organization/blob/188261152c2ea2ae2b2de5862baf652eb6cada65/README.md#L786-L803)).
+  The Jive app shows **Current**, **Proposed** and, on a wide screen, **Side by side**, with what the proposal adds,
+  removes and changes tagged **NEW**, **REMOVED** and **CHANGED**
+  ([app README](https://github.com/jive-sh/app/blob/08473f033b5103a40086bc9faee62120f5409820/README.md#L23)).
+- **Comments anchored to diagram elements** (`@jive-sh/workflow-platform` 1.8.0, `jive-abstract-organization` 0.10.0;
+  since 0.111.0, on `main`, generated for an organization that sets `comments: true`): tapping a step, outcome, queue, start or end state opens
+  its conversation, on the current version or on a proposal. Typing `@` tags an agent. Each new comment becomes a task
+  of `jive-agentic-workflow-comment-answering`, which reacts 👀, replies or posts a plan, and carries out a plan once it
+  is approved with 👍 ([how a comment is answered](https://github.com/jive-sh/app/blob/08473f033b5103a40086bc9faee62120f5409820/README.md#L264-L289)).
+- **Public reviews:** [jive.sh/review/skill-refinement](https://jive.sh/review/skill-refinement) shows today's and the
+  proposed skill refinement workflow to anyone, signed in or not. Tapping an element offers **Comment**, which opens
+  its conversation on the `jive-sh` organization's Workflows tab
+  ([app README](https://github.com/jive-sh/app/blob/08473f033b5103a40086bc9faee62120f5409820/README.md#L16)).
 
 ## Workflow step telemetry
 
-**Built** ([`src/workflows/telemetry.ts`](https://github.com/jive-sh/workflow-platform/blob/e02d48f42ee19bb1a85d9fb38c4e33bf20353447/src/workflows/telemetry.ts)
-in `@jive-sh/workflow-platform` `6.12.0`; [`app/workflows/telemetry.ts`](https://github.com/jive-sh/jive-abstract-organization/blob/6a20a2a2db989da7458a3e69192996cfc33958b3/app/workflows/telemetry.ts)
-in `jive-abstract-organization` `0.96.0`).
+**Built** ([`src/workflows/telemetry.ts`](https://github.com/jive-sh/workflow-platform/blob/d25de97b17a6267e045c4ee6a4990b50880cac02/src/workflows/telemetry.ts)
+in `@jive-sh/workflow-platform` `7.1.0`; [`app/workflows/telemetry.ts`](https://github.com/jive-sh/jive-abstract-organization/blob/188261152c2ea2ae2b2de5862baf652eb6cada65/app/workflows/telemetry.ts)
+on `jive-abstract-organization`'s `main`, `0.114.0`, which is not yet on npm).
 
 After workflow step lifecycle transitions commit, `@jive-sh/workflow-platform` constructs low-cardinality metric batches
 in namespace `workflows` (`buildStepTelemetryMetrics`), and the organization's emitter
 (`createObservabilityStepTelemetryEmitter`) forwards them asynchronously to the organization's connected
-`observability.metric` connector (`ingestBatch`) under a single-call ephemeral grant (`organization:workflow-telemetry`).
-Target connection selection follows the same precedence as `connectors:on`: explicit workflow binding, unique workflow
-resource binding, organization `observability` default, or the first active connector implementing
-`observability.metric` `ingestBatch`. Emission is vendor-agnostic and strictly fail-open so missing connectors,
-disconnected accounts, or observability outages never block or fail workflow steps.
+`observability.metric` connector (`ingestBatch`). Since `jive-abstract-organization` `0.112.0` it calls the connector
+directly, with no connector-side grant. Target connection selection follows the same precedence as `connectors:on`:
+explicit workflow binding, unique workflow resource binding, organization `observability` default, or the first active
+connector implementing `observability.metric` `ingestBatch`. Emission is vendor-agnostic and strictly fail-open so
+missing connectors, disconnected accounts, or observability outages never block or fail workflow steps.
 
 | Metric | Kind | Unit | Measures |
 | --- | --- | --- | --- |
@@ -131,11 +258,12 @@ IDs (`compute:<pool>/<id>`) collapse to `device: "compute"` to prevent unbounded
 
 ## Editing a workflow
 
-**Direction** (Alex, 2026-11-27; not built). Workflows get a UI that resembles BPMN diagrams, is edited the way a design
-is in Figma, and takes comments that can tag agents.
+**Direction** (Alex, 2026-11-27; not built). Workflows get a UI that resembles BPMN diagrams and is edited the way a
+design is in Figma. The comments it takes, and tagging agents in them, are built (above).
 
 **Decided** (2026-11-28; not built): the diagram is written by a customized bpmn-js editor. Nothing of it ships today:
-the view above only reads a workflow, and no editor is published.
+the views above only read a workflow, and no editor is published. A diagram is edited in a BPMN editor such as bpmn-js,
+outside Jive.
 
 ## Jive as a provider
 
