@@ -16,10 +16,10 @@ built, the part says "not built") or **Direction** (where Alex has said Jive is 
 **Decided** (Alex, 2026-11-19: "workflows all the way down"; 2026-11-27: "a workflow is a workflow. there's no "type"
 of workflow"). **Built** in `@jive-sh/workflow-platform` since 1.0.0.
 This page's examples and links describe [7.1.0](https://github.com/jive-sh/workflow-platform/blob/d25de97b17a6267e045c4ee6a4990b50880cac02/README.md#L1-L6).
-Newer majors are published: [8.13.0](https://github.com/jive-sh/workflow-platform/actions/runs/53258786940), the latest,
+Newer majors are published: [8.14.1](https://github.com/jive-sh/workflow-platform/actions/runs/53265429694), the latest,
 shipped on 2027-01-02
-([jive-sh/workflow-platform#115](https://github.com/jive-sh/workflow-platform/pull/115),
-[`24ca0bc`](https://github.com/jive-sh/workflow-platform/commit/24ca0bc15db179683369c2f8a9b0f3857a1755ba)). The [workflow compiler](https://www.npmjs.com/package/jive-abstract-agentic-workflow/v/0.16.1) still declares
+([jive-sh/workflow-platform#118](https://github.com/jive-sh/workflow-platform/pull/118),
+[`c9cacaa`](https://github.com/jive-sh/workflow-platform/commit/c9cacaa34669ac099af7bbe6e101d2b98834eae8)). The [workflow compiler](https://www.npmjs.com/package/jive-abstract-agentic-workflow/v/0.16.1) still declares
 `@jive-sh/workflow-platform` `^5.0.0` as its peer, and which versions it will support is
 [not decided](https://github.com/jive-sh/jive-abstract-agentic-workflow/issues/10). Check that issue before upgrading.
 
@@ -256,23 +256,48 @@ a task in time, the task goes to another machine.
   ([compute worker](https://github.com/jive-sh/workflow-platform/blob/24ca0bc15db179683369c2f8a9b0f3857a1755ba/worker/compute-worker.ts#L490-L519)).
   The worker loop that takes tasks with `take` is unchanged.
 
+**Built** in 8.14.0, the third part of jive-sh/workflow-platform#42
+([jive-sh/workflow-platform#117](https://github.com/jive-sh/workflow-platform/pull/117),
+[README](https://github.com/jive-sh/workflow-platform/blob/360730b4504e3b2e05d474f691681b32645dbe30/README.md#L1779-L1790)):
+
+- **The engine sends its tasks to the pool, when the organization turns it on.** The organization passes
+  `workflowFunctions` a `maybeWorkerPoolEnqueue` reference to `workerPool:enqueueTask` and its `runnerGroupBindings`
+  (from `bindWorkflowRunnerGroups` or `bindRunnerGroup`), and exports the new `admitPoolWork`
+  ([`admitPoolWork`](https://github.com/jive-sh/workflow-platform/blob/360730b4504e3b2e05d474f691681b32645dbe30/src/workflows/functions.ts#L717-L733)).
+  `WORKFLOW_FUNCTIONS_DEFAULTS` sets neither, which leaves `take` as the only way a task reaches a worker
+  ([defaults](https://github.com/jive-sh/workflow-platform/blob/360730b4504e3b2e05d474f691681b32645dbe30/src/workflows/functions.ts#L118-L126)),
+  and `register` hands the hook only to workflows with a bound step
+  ([`register`](https://github.com/jive-sh/workflow-platform/blob/360730b4504e3b2e05d474f691681b32645dbe30/src/workflows/functions.ts#L277-L301)).
+- **Admission keeps the engine's gates.** A workflow's component schedules `admitPoolWork` after each change that can
+  make a task runnable, such as a new task, a finished step, or a change to its budgets, run limit or pause
+  ([`schedulePoolAdmission`](https://github.com/jive-sh/workflow-platform/blob/360730b4504e3b2e05d474f691681b32645dbe30/component/engine.ts#L549-L560)).
+  Nothing is admitted while the organization is paused or the workflow has an unbound resource, and agent steps wait
+  while the spending limit holds
+  ([`admitWorkflowPoolTasks`](https://github.com/jive-sh/workflow-platform/blob/360730b4504e3b2e05d474f691681b32645dbe30/src/workflows/pool-admission.ts#L79-L118)).
+  The component's `admissiblePoolTasks` query picks only tasks within the workflow's agent and CPU budgets and run
+  limits, never a retry before its `notBefore` time
+  ([`admissiblePoolTasks`](https://github.com/jive-sh/workflow-platform/blob/360730b4504e3b2e05d474f691681b32645dbe30/component/worker.ts#L458-L685)),
+  and a delayed retry schedules `releaseRetries` for when it is due
+  ([retry](https://github.com/jive-sh/workflow-platform/blob/360730b4504e3b2e05d474f691681b32645dbe30/component/engine.ts#L2167-L2172)).
+  Each transaction admits up to 16 tasks, and one wakeup chains at most 16 batches
+  ([batches](https://github.com/jive-sh/workflow-platform/blob/360730b4504e3b2e05d474f691681b32645dbe30/src/workflows/pool-admission.ts#L12-L16)).
+- **A task waits in the pool once per step.** `enqueueTask` looks up a queued or assigned pool task for the same
+  workflow, task and step, or a claimed one for the same attempt, by the `by_workflow_task_step_status` index and
+  returns it instead of adding another, so admitting a task again makes no duplicate
+  ([`findActivePoolTask`](https://github.com/jive-sh/workflow-platform/blob/360730b4504e3b2e05d474f691681b32645dbe30/component/workerPool.ts#L770-L805)).
+  Each admitted task carries its step's `<repo>#<branch>` affinity key, which the pool matches against machines
+  holding that branch warm
+  ([README](https://github.com/jive-sh/workflow-platform/blob/360730b4504e3b2e05d474f691681b32645dbe30/README.md#L1787-L1790)).
+
 **Decided, not built:** the rest of
 [jive-sh/workflow-platform#42](https://github.com/jive-sh/workflow-platform/issues/42).
 
-- **Nothing sends the engine's tasks to the pool.** In 8.13.0 only the internal `enqueueTask` that
-  `workerPoolFunctions` exposes puts a task in the pool
-  ([`enqueueTask`](https://github.com/jive-sh/workflow-platform/blob/24ca0bc15db179683369c2f8a9b0f3857a1755ba/src/worker-pool/functions.ts#L223-L227)).
-  The engine and `take` don't call it, so a machine running the pool's worker loop is never assigned one of the
-  engine's tasks yet. Sending them is being built on the unmerged
-  [`verify/first-party-pool-admission`](https://github.com/jive-sh/workflow-platform/commit/d0672d7737b59951264fa1cf92f68b8ee85ee794)
-  branch. Workers still take tasks as described above, and a step's repository affinity is still only the
-  `<repo>#<branch>` key that a pool can match against the machines holding that branch warm
-  ([README](https://github.com/jive-sh/workflow-platform/blob/24ca0bc15db179683369c2f8a9b0f3857a1755ba/README.md#L1432-L1434)).
-- **No organization mounts the pool.** `jive-abstract-organization` still declares `@jive-sh/workflow-platform`
+- **No organization turns admission on.** `jive-abstract-organization` still declares `@jive-sh/workflow-platform`
   `^7.3.0` as its peer
   ([package.json](https://github.com/jive-sh/jive-abstract-organization/blob/37c426f1c8844258351a92e399371081311b0819/package.json#L8-L9)),
   and jive-sh's own organization declares no runner groups and still pins `@jive-sh/workflow-platform` `6.13.1`
   ([jive-sh/organization](https://github.com/jive-sh/organization/blob/50e4657c4066cd694b55ee2df76c05cc4a02687e/package.json#L11)).
+  No deployment passes `maybeWorkerPoolEnqueue`, so every engine task still reaches workers through `take`.
 - **Nothing starts the pool's worker loop yet.** The platform's launcher doesn't set `JIVE_WORKER_POOL_MODULE` or
   `JIVE_RUNNER_GROUP` on the machines it starts, and the `jive` command that connects laptops and cloud machines to the
   pool is not built.
@@ -286,7 +311,10 @@ inspection panel beside it:
 
 - the tasks at every step and line now (**In progress**), or where finished tasks went and how long they took
   (**Finished**);
-- each decision and agent step's model group, with the active model and connector;
+- each decision and agent step's model group, with the active model and connector. Since 8.14.1 an open model panel
+  stays beside its stack when the canvas is resized while the stack is panned out of view
+  ([jive-sh/workflow-platform#116](https://github.com/jive-sh/workflow-platform/issues/116),
+  [`refitStackView`](https://github.com/jive-sh/workflow-platform/blob/c9cacaa34669ac099af7bbe6e101d2b98834eae8/dashboard/activity-tooltip.ts#L93-L120));
 - a pie splitting the current tasks, time, tokens or cost across the steps;
 - a panel for the step or line selected: its tasks, stats, latest runs and transcripts.
 
