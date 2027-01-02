@@ -1,0 +1,26 @@
+---
+import Default from "@astrojs/starlight/components/Header.astro";
+---
+
+<Default><slot /></Default>
+
+<style is:global>
+  /*
+   * Below 50rem Starlight moves the theme picker into the sidebar's menu. A page without a sidebar, such as the splash
+   * homepage, has no menu, so its header keeps the picker. The social links stay out: the homepage links to them itself.
+   */
+  @media screen and (width < 50rem) {
+    :root:not([data-has-sidebar]) .right-group {
+      display: flex;
+    }
+
+    :root:not([data-has-sidebar]) .right-group > .social-icons {
+      display: none;
+    }
+
+    /* A touch target at least 44px tall, which the 3.5rem phone header has room for. */
+    :root:not([data-has-sidebar]) .right-group starlight-theme-select select {
+      min-height: 2.75rem;
+    }
+  }
+</style>

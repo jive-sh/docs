@@ -1,6 +1,6 @@
 import { Effect, Option, type Scope } from "effect";
-import { chromium, type Browser, type BrowserContextOptions, type Page } from "playwright";
-import { State, type Shot, type Viewport } from "./plan";
+import { chromium, type Browser, type BrowserContextOptions, type Locator, type Page } from "playwright";
+import { State, type Example, type Shot, type ShowcaseInteraction, type Viewport } from "./plan";
 import { navigationPath, pageProblems, type SidebarLink } from "./site";
 
 /** Runs one Playwright call; its rejection becomes this program's failure, saying what was being done. */
@@ -16,6 +16,15 @@ const SEARCH_INPUT = "#starlight__search input.pagefind-ui__search-input";
 const SEARCH_RESULT = "#starlight__search .pagefind-ui__result";
 const SEARCH_MESSAGE = "#starlight__search .pagefind-ui__message";
 const SHOWCASE = "[data-jive-workflow-showcase]";
+/** Starlight's theme select: the native select inside its `starlight-theme-select` element, offering dark, light and auto. */
+const THEME_SELECT = "starlight-theme-select select";
+const MENU_BUTTON = "button[popovertarget='starlight__sidebar']";
+
+/**
+ * What `@jive-sh/workflow-platform` draws in place of a diagram or its counts when it has nothing to show. The showcase
+ * must show none of them: each is an error state, not a reader's view of a workflow.
+ */
+const UNAVAILABLE_TEXTS = ["Diagram unavailable", "Task counts and metrics unavailable", "Connector unavailable", "Subscription unavailable"];
 
 /** The site as a reader first sees it: dark, since the theme follows the system's, with animations reduced. */
 const windowOptions = (input: { readonly viewport: Viewport; readonly origin: string }): BrowserContextOptions => ({
@@ -74,6 +83,16 @@ const nextFrames = (): Promise<void> => new Promise((resolve) => requestAnimatio
 /** In the page: whether every search result has loaded its title and excerpt. */
 const searchResultsLoaded = (): boolean => document.querySelectorAll("#starlight__search .pagefind-ui__result .pagefind-ui__loading").length === 0;
 
+/** The window the browser gave the page, in CSS pixels, and how many device pixels each takes. */
+export interface ActualViewport {
+  readonly width: number;
+  readonly height: number;
+  readonly scale: number;
+}
+
+/** In the page: the window's size and pixel ratio. */
+const measureWindow = (): ActualViewport => ({ width: window.innerWidth, height: window.innerHeight, scale: window.devicePixelRatio });
+
 interface PageSummary {
   readonly heading: string;
   readonly links: ReadonlyArray<SidebarLink>;
@@ -87,6 +106,21 @@ const summarize = (): PageSummary => {
     heading: headings.map((heading) => heading.innerText).join(""),
     links: anchors.map((anchor) => ({ href: anchor.href, current: anchor.matches('[aria-current="page"]') })),
   };
+};
+
+/** Where the lowest part of a diagram is, against the canvas that clips it, in the window's CSS pixels. */
+interface DiagramReach {
+  readonly canvasTop: number;
+  readonly canvasBottom: number;
+  readonly lowestBottom: number;
+  readonly parts: number;
+}
+
+/** In the page: how far down the canvas's diagram reaches; every child of its flow but the lines is a card or symbol. */
+const diagramReach = (canvas: Element): DiagramReach => {
+  const frame = canvas.getBoundingClientRect();
+  const parts = Array.from(canvas.querySelectorAll(".flow > :not(svg)"), (part) => part.getBoundingClientRect().bottom);
+  return { canvasTop: frame.top, canvasBottom: frame.bottom, lowestBottom: Math.max(...parts), parts: parts.length };
 };
 
 /** Waits until the page shows all it will: every image loaded, every font ready, every Mermaid diagram drawn. */
@@ -104,91 +138,228 @@ const visit = Effect.fn(function* (page: Page, path: string): Effect.fn.Return<v
   yield* settle(page, path);
 });
 
-const checkPage = Effect.fn(function* (page: Page, origin: string, path: string): Effect.fn.Return<ReadonlyArray<SidebarLink>, string> {
+const checkPage = Effect.fn(function* (page: Page, origin: string, path: string): Effect.fn.Return<void, string> {
   const summary = yield* playwright(`Cannot read ${path}`, () => page.evaluate(summarize));
   const problems = pageProblems({ path, origin, heading: summary.heading, links: summary.links });
   if (problems.length > 0) return yield* Effect.fail(problems.join("; "));
-  return summary.links;
+});
+
+const openSearch = Effect.fn(function* (page: Page): Effect.fn.Return<void, string> {
+  yield* playwright("Cannot open the search dialog", () => page.locator("button[data-open-modal]").click());
+  yield* playwright("The search dialog did not show its search field", () => page.locator(SEARCH_INPUT).waitFor());
+});
+
+/** The search dialog as it opens, before the reader types: an empty field and no results or message. */
+const showSearchOpen = Effect.fn(function* (page: Page): Effect.fn.Return<void, string> {
+  yield* openSearch(page);
+  const value = yield* playwright("Cannot read the search field", () => page.locator(SEARCH_INPUT).inputValue());
+  if (value !== "") return yield* Effect.fail(`The search field opened holding "${value}", not empty`);
+  const results = yield* playwright("Cannot count the search results", () => page.locator(SEARCH_RESULT).count());
+  if (results > 0) return yield* Effect.fail(`The search dialog opened showing ${results} results before any search`);
 });
 
 const search = Effect.fn(function* (page: Page, query: string): Effect.fn.Return<void, string> {
-  yield* playwright("Cannot open the search dialog", () => page.locator("button[data-open-modal]").click());
+  yield* openSearch(page);
   yield* playwright(`Cannot search for "${query}"`, () => page.locator(SEARCH_INPUT).fill(query));
 });
 
-const showSearchResults = Effect.fn(function* (page: Page, query: string): Effect.fn.Return<ReadonlyArray<SidebarLink>, string> {
+const showSearchResults = Effect.fn(function* (page: Page, query: string): Effect.fn.Return<void, string> {
   yield* search(page, query);
   yield* playwright(`Searching for "${query}" found no result`, () => page.locator(SEARCH_RESULT).first().waitFor());
   yield* playwright(`The results for "${query}" did not load`, () => page.waitForFunction(searchResultsLoaded));
-  return [];
 });
 
-const showNoSearchResults = Effect.fn(function* (page: Page, query: string): Effect.fn.Return<ReadonlyArray<SidebarLink>, string> {
+const showNoSearchResults = Effect.fn(function* (page: Page, query: string): Effect.fn.Return<void, string> {
   yield* search(page, query);
   const message = page.locator(SEARCH_MESSAGE, { hasText: `No results for ${query}` });
   yield* playwright(`Searching for "${query}" did not say it found nothing`, () => message.waitFor());
   const results = yield* playwright("Cannot count the search results", () => page.locator(SEARCH_RESULT).count());
   if (results > 0) return yield* Effect.fail(`Searching for "${query}" found ${results} results, not none`);
-  return [];
 });
 
-const openMenu = Effect.fn(function* (page: Page): Effect.fn.Return<ReadonlyArray<SidebarLink>, string> {
-  yield* playwright("Cannot open the menu", () => page.locator("button[popovertarget='starlight__sidebar']").click());
+const openMenu = Effect.fn(function* (page: Page): Effect.fn.Return<void, string> {
+  yield* playwright("Cannot open the menu", () => page.locator(MENU_BUTTON).click());
   const open = yield* playwright("Cannot read the menu", () => page.locator("#starlight__sidebar").evaluate((pane) => pane.matches(":popover-open")));
   if (!open) return yield* Effect.fail("The menu button did not open the menu");
-  return [];
 });
 
-const openTableOfContents = Effect.fn(function* (page: Page): Effect.fn.Return<ReadonlyArray<SidebarLink>, string> {
+const openTableOfContents = Effect.fn(function* (page: Page): Effect.fn.Return<void, string> {
   yield* playwright("Cannot open the table of contents", () => page.locator("#starlight__on-this-page--mobile").click());
   const contents = page.locator("#starlight__mobile-toc");
   const open = yield* playwright("Cannot read the table of contents", () => contents.evaluate((details) => details.hasAttribute("open")));
   const entries = yield* playwright("Cannot count the table of contents", () => contents.locator(".dropdown a").count());
   if (!open || entries === 0) return yield* Effect.fail("The table of contents did not open with its entries");
-  return [];
 });
 
-const chooseTheme = Effect.fn(function* (page: Page, viewport: Viewport, theme: string): Effect.fn.Return<ReadonlyArray<SidebarLink>, string> {
-  // On a phone the theme picker is in the menu.
-  if (viewport.mobile) yield* openMenu(page);
-  const picker = page.locator("starlight-theme-select select").filter({ visible: true }).first();
-  yield* playwright(`Cannot choose the ${theme} theme`, () => picker.selectOption(theme));
+const visibleThemeSelect = (page: Page): Locator => page.locator(THEME_SELECT).filter({ visible: true }).first();
+
+/** Chooses a theme in the visible theme select and checks Starlight applied it to the page. */
+const applyTheme = Effect.fn(function* (page: Page, theme: string): Effect.fn.Return<void, string> {
+  yield* playwright(`Cannot choose the ${theme} theme`, () => visibleThemeSelect(page).selectOption(theme));
   const maybeChosen = Option.fromNullishOr(yield* playwright("Cannot read the theme", () => page.locator("html").getAttribute("data-theme")));
   if (!Option.contains(maybeChosen, theme)) return yield* Effect.fail(`Choosing the ${theme} theme did not apply it`);
-  return [];
 });
 
-interface Example {
-  readonly id: string;
-  readonly summary: string;
-  readonly firstStep: string;
-}
+const chooseTheme = Effect.fn(function* (page: Page, viewport: Viewport, theme: string): Effect.fn.Return<void, string> {
+  // On a phone the theme picker of a page with a sidebar is in the menu, which this capture shows open.
+  if (viewport.mobile) yield* openMenu(page);
+  yield* applyTheme(page, theme);
+});
 
-const showExample = Effect.fn(function* (page: Page, example: Example): Effect.fn.Return<ReadonlyArray<SidebarLink>, string> {
-  const showcase = page.locator(SHOWCASE);
+/**
+ * Brings the page's theme select into view as a reader finds it: shown on the page, or in the menu where the page has
+ * one. The home page has no menu, so on a phone its header must show the select itself (jive-sh/docs#28).
+ */
+const reachThemeSelect = Effect.fn(function* (page: Page): Effect.fn.Return<void, string> {
+  const shown = yield* playwright("Cannot look for the theme select", () => visibleThemeSelect(page).isVisible());
+  if (shown) return;
+  const hasMenu = yield* playwright("Cannot look for the menu button", () => page.locator(MENU_BUTTON).isVisible());
+  if (!hasMenu) return yield* Effect.fail(`The page shows no theme select (${THEME_SELECT}) and no menu to find one in`);
+  yield* openMenu(page);
+  const inMenu = yield* playwright("Cannot look for the theme select in the menu", () => visibleThemeSelect(page).isVisible());
+  if (!inMenu) return yield* Effect.fail(`The menu shows no theme select (${THEME_SELECT})`);
+});
+
+/** Closes the menu if choosing a theme left it open over the page. */
+const closeMenu = Effect.fn(function* (page: Page): Effect.fn.Return<void, string> {
+  const menu = page.locator("#starlight__sidebar:popover-open");
+  const open = yield* playwright("Cannot read the menu", () => menu.isVisible());
+  if (!open) return;
+  yield* playwright("Cannot close the menu", () => page.keyboard.press("Escape"));
+  yield* playwright("The menu did not close", () => menu.waitFor({ state: "hidden" }));
+});
+
+const showcaseOf = (page: Page): Locator => page.locator(SHOWCASE);
+
+/** The diagram's own parts, inside the shadow root the platform draws it in; locators reach into open shadow roots. */
+const stageOf = (page: Page): Locator => showcaseOf(page).locator("[data-wf-stage]");
+
+/** Checks the showcase shows the example: its tab selected, its summary, its first step, a line, and no error state. */
+const checkExample = Effect.fn(function* (page: Page, example: Example): Effect.fn.Return<void, string> {
+  const showcase = showcaseOf(page);
   const tab = showcase.locator(`[data-wf-id="${example.id}"]`);
-  yield* playwright(`Cannot select the ${example.id} example`, () => tab.click());
   const maybeSelected = Option.fromNullishOr(yield* playwright("Cannot read the example tabs", () => tab.getAttribute("aria-selected")));
   if (!Option.contains(maybeSelected, "true")) return yield* Effect.fail(`Selecting the ${example.id} example did not select its tab`);
   const summary = yield* playwright("Cannot read the example's summary", () => showcase.locator("[data-wf-summary]").innerText());
   if (summary.trim() !== example.summary.trim()) return yield* Effect.fail(`The ${example.id} example shows another example's summary`);
-  const stage = showcase.locator("[data-wf-stage]");
+  const stage = stageOf(page);
   yield* playwright(`The ${example.id} diagram did not show its first step`, () => stage.getByText(example.firstStep).first().waitFor());
   yield* playwright(`The ${example.id} diagram drew no line`, () => stage.locator("svg.wires path[d]").first().waitFor({ state: "attached" }));
-  return [];
+  for (const text of UNAVAILABLE_TEXTS) {
+    const shown = yield* playwright(`Cannot look for "${text}"`, () => showcase.getByText(text, { exact: true }).count());
+    if (shown > 0) return yield* Effect.fail(`The ${example.id} showcase shows "${text}"`);
+  }
 });
 
-/** Puts the page in the shot's state and checks it shows what that state should; the links of its sidebar for a page as it loads. */
-const showState = (input: { readonly page: Page; readonly origin: string; readonly shot: Shot }): Effect.Effect<ReadonlyArray<SidebarLink>, string> => {
+const showExample = Effect.fn(function* (page: Page, example: Example): Effect.fn.Return<void, string> {
+  yield* playwright(`Cannot select the ${example.id} example`, () => showcaseOf(page).locator(`[data-wf-id="${example.id}"]`).click());
+  yield* checkExample(page, example);
+});
+
+const openKey = Effect.fn(function* (page: Page): Effect.fn.Return<void, string> {
+  const toggle = stageOf(page).locator("button.key-toggle");
+  yield* playwright("Cannot open the diagram's key", () => toggle.click());
+  const maybeExpanded = Option.fromNullishOr(yield* playwright("Cannot read the Key button", () => toggle.getAttribute("aria-expanded")));
+  if (!Option.contains(maybeExpanded, "true")) return yield* Effect.fail("The Key button did not open the key");
+  yield* playwright("The diagram's key did not show", () => stageOf(page).locator("#key").waitFor());
+});
+
+const openDefinition = Effect.fn(function* (page: Page, example: Example): Effect.fn.Return<void, string> {
+  const definition = stageOf(page).locator("details#definition");
+  yield* playwright("Cannot open View definition", () => definition.locator("summary").click());
+  const open = yield* playwright("Cannot read View definition", () => definition.evaluate((details) => details.hasAttribute("open")));
+  if (!open) return yield* Effect.fail("View definition did not open");
+  const source = yield* playwright("Cannot read the workflow definition", () => definition.locator("pre").innerText());
+  if (!source.includes(`"id": "${example.id}"`)) return yield* Effect.fail(`View definition does not show the ${example.id} workflow`);
+});
+
+const expandWorkflow = Effect.fn(function* (page: Page): Effect.fn.Return<void, string> {
+  const stage = stageOf(page);
+  yield* playwright("Cannot expand the workflow", () => stage.locator("button.expand").click());
+  const dialog = stage.locator("dialog.fullscreen");
+  const open = yield* playwright("Cannot read the expanded workflow", () => dialog.evaluate((node) => node.hasAttribute("open")));
+  if (!open) return yield* Effect.fail("Expand workflow did not open the diagram over the page");
+  yield* playwright("The expanded workflow shows no way back", () => stage.locator("button.exit-fullscreen").waitFor());
+});
+
+const traceRoute = Effect.fn(function* (page: Page): Effect.fn.Return<void, string> {
+  const stage = stageOf(page);
+  yield* playwright("Cannot click a route's label", () => stage.locator(".flow button.outcome").first().click());
+  yield* playwright("Clicking a route's label traced no line", () => stage.locator("svg.wires path.traced").first().waitFor({ state: "attached" }));
+});
+
+/**
+ * Zooms in with the zoom control, drags the diagram, then goes to its end as a keyboard reader would, and checks each
+ * step moved the view and that the end of the diagram, below the first view on a phone, is then inside the canvas.
+ */
+const panAndZoom = Effect.fn(function* (page: Page): Effect.fn.Return<void, string> {
+  const stage = stageOf(page);
+  const canvas = stage.locator("section.canvas");
+  const moving = canvas.locator(".stage");
+  const transform = () => playwright("Cannot read the diagram's position", () => moving.evaluate((node) => node.style.transform));
+  const before = yield* transform();
+  yield* playwright("Cannot zoom in", () => stage.getByRole("button", { name: "Zoom in" }).click());
+  const zoom = yield* playwright("Cannot read the zoom", () => stage.getByRole("button", { name: "Reset zoom" }).innerText());
+  if (zoom.trim() === "100%") return yield* Effect.fail("Zoom in left the diagram at 100%");
+  const zoomed = yield* transform();
+  if (zoomed === before) return yield* Effect.fail("Zoom in did not change the diagram's scale");
+  const maybeBox = Option.fromNullishOr(yield* playwright("Cannot measure the canvas", () => canvas.boundingBox()));
+  if (Option.isNone(maybeBox)) return yield* Effect.fail("The diagram's canvas is not on screen");
+  const { x, y, width, height } = maybeBox.value;
+  const from = { x: x + width / 2, y: y + Math.min(height, 400) / 2 };
+  yield* playwright("Cannot drag the diagram", async () => {
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(from.x - 60, from.y - 120, { steps: 8 });
+    await page.mouse.up();
+  });
+  const dragged = yield* transform();
+  if (dragged === zoomed) return yield* Effect.fail("Dragging did not pan the diagram");
+  yield* playwright("Cannot focus the canvas", () => canvas.focus());
+  yield* playwright("Cannot go to the end of the diagram", () => page.keyboard.press("End"));
+  yield* playwright("Cannot leave the canvas", () => canvas.evaluate((node) => node.blur()));
+  const reach = yield* playwright("Cannot measure the diagram", () => canvas.evaluate(diagramReach));
+  const reached = reach.parts > 0 && reach.lowestBottom > reach.canvasTop && reach.lowestBottom <= reach.canvasBottom + 1;
+  if (!reached) return yield* Effect.fail("After panning to the end, the end of the diagram is still outside its canvas");
+});
+
+const switchToLight = Effect.fn(function* (page: Page, example: Example): Effect.fn.Return<void, string> {
+  const editor = (theme: "dark" | "light") => stageOf(page).locator(theme === "light" ? "section.editor.light" : "section.editor:not(.light)");
+  yield* playwright("The diagram did not start dark", () => editor("dark").waitFor());
+  yield* reachThemeSelect(page);
+  yield* applyTheme(page, "light");
+  yield* closeMenu(page);
+  yield* playwright("The diagram did not switch to light", () => editor("light").waitFor());
+  const scheme = yield* playwright("Cannot read the diagram's colours", () => editor("light").evaluate((node) => getComputedStyle(node).colorScheme));
+  if (scheme !== "light") return yield* Effect.fail(`The diagram uses ${scheme} colours in the light theme`);
+  yield* checkExample(page, example);
+});
+
+const interact = (page: Page, example: Example, interaction: ShowcaseInteraction): Effect.Effect<void, string> => {
+  const steps: Readonly<Record<ShowcaseInteraction, () => Effect.Effect<void, string>>> = {
+    key: () => openKey(page),
+    definition: () => openDefinition(page, example),
+    expanded: () => expandWorkflow(page),
+    "route-traced": () => traceRoute(page),
+    "pan-zoom": () => panAndZoom(page),
+    "theme-light": () => switchToLight(page, example),
+  };
+  return Effect.andThen(showExample(page, example), steps[interaction]());
+};
+
+/** Puts the page in the shot's state and checks it shows what that state should. */
+const showState = (input: { readonly page: Page; readonly origin: string; readonly shot: Shot }): Effect.Effect<void, string> => {
   const { page, origin, shot } = input;
   return State.$match(shot.state, {
     Page: () => checkPage(page, origin, shot.route.path),
+    SearchOpen: () => showSearchOpen(page),
     SearchResults: ({ query }) => showSearchResults(page, query),
     SearchNoResults: ({ query }) => showNoSearchResults(page, query),
     MobileNavigation: () => openMenu(page),
     MobileTableOfContents: () => openTableOfContents(page),
     Theme: ({ theme }) => chooseTheme(page, shot.viewport, theme),
     WorkflowExample: (example) => showExample(page, example),
+    WorkflowInteraction: ({ example, interaction }) => interact(page, example, interaction),
   });
 };
 
@@ -199,24 +370,48 @@ const takePicture = (page: Page, shot: Shot): Effect.Effect<Uint8Array, string> 
   return playwright(doing, () => page.screenshot({ ...options, fullPage: shot.extent === "fullPage" }));
 };
 
-/** A screenshot as the browser took it, and the paths the page's sidebar links to. */
+/** A screenshot as the browser took it, and the route and window the browser had when it took it. */
 export interface Capture {
   readonly bytes: Uint8Array;
-  readonly navigationPaths: ReadonlyArray<string>;
+  readonly actualRoute: string;
+  readonly actualViewport: ActualViewport;
 }
 
 /**
- * Opens the shot's route at its viewport, puts it in its state, checks it shows what that state should and that its
- * scripts threw nothing, and takes its screenshot. Fails with what the page got wrong.
+ * Opens the shot's route at its viewport, puts it in its state, checks it shows what that state should, that reaching
+ * it neither left nor reloaded the page and that its scripts threw nothing, and takes its screenshot. Fails with what
+ * the page got wrong.
  */
 export const capture = Effect.fn(function* (browser: Browser, origin: string, shot: Shot): Effect.fn.Return<Capture, string, Scope.Scope> {
   const { page, errors } = yield* openPage(browser, shot.viewport, origin);
   yield* visit(page, shot.route.path);
-  const links = yield* showState({ page, origin, shot });
+  const navigations: Array<string> = [];
+  page.on("framenavigated", (frame) => {
+    if (frame === page.mainFrame()) navigations.push(frame.url());
+  });
+  yield* showState({ page, origin, shot });
   yield* settle(page, shot.route.path);
   yield* playwright("Cannot move the pointer off the page", () => page.mouse.move(0, 0));
+  const actualViewport = yield* playwright("Cannot measure the window", () => page.evaluate(measureWindow));
+  const actualRoute = new URL(page.url()).pathname;
   const bytes = yield* takePicture(page, shot);
+  if (navigations.length > 0) return yield* Effect.fail(`${shot.route.path} navigated to ${navigations.join(", ")} while reaching ${shot.stateName}`);
+  if (actualRoute !== shot.route.path) return yield* Effect.fail(`${shot.route.path} showed ${actualRoute} instead`);
   if (errors.length > 0) return yield* Effect.fail(`${shot.route.path} threw ${errors.join("; ")}`);
-  const navigationPaths = links.flatMap((link) => Option.toArray(navigationPath({ href: link.href, origin })));
-  return { bytes, navigationPaths };
+  return { bytes, actualRoute, actualViewport };
+});
+
+/**
+ * The paths the built navigation links to, read from the sidebar of `path` at `viewport`, where Starlight renders the
+ * whole sidebar from `astro.config.mjs`. Read once, apart from the captures, so it holds whichever pictures are reused.
+ */
+export const readNavigation = Effect.fn(function* (
+  browser: Browser,
+  origin: string,
+  input: { readonly path: string; readonly viewport: Viewport },
+): Effect.fn.Return<ReadonlyArray<string>, string, Scope.Scope> {
+  const { page } = yield* openPage(browser, input.viewport, origin);
+  yield* visit(page, input.path);
+  const summary = yield* playwright(`Cannot read the navigation of ${input.path}`, () => page.evaluate(summarize));
+  return summary.links.flatMap((link) => Option.toArray(navigationPath({ href: link.href, origin })));
 });

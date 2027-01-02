@@ -18,7 +18,7 @@ import { EXAMPLE_WORKFLOWS } from "../data/exampleWorkflows";
     ))}
   </div>
 
-  <p class="jive-wf-summary" data-wf-summary>{EXAMPLE_WORKFLOWS[0]?.summary}</p>
+  <p class="jive-wf-summary" data-wf-summary>{EXAMPLE_WORKFLOWS[0].summary}</p>
 
   <div class="jive-wf-stage" data-wf-stage aria-label="Interactive workflow diagram">
     <div class="jive-wf-loading">Rendering interactive workflow diagram…</div>
@@ -31,76 +31,7 @@ import { EXAMPLE_WORKFLOWS } from "../data/exampleWorkflows";
 </div>
 
 <script>
-  import { Option } from "effect";
-  import {
-    ACTIVITY_DEFAULTS,
-    ACTIVITY_VIEW_DEFAULTS,
-    mountActivity,
-    type ActivityView,
-    type Theme,
-  } from "@jive-sh/workflow-platform/dashboard/activity.ts";
-  import { EXAMPLE_WORKFLOWS } from "../data/exampleWorkflows";
-
-  const currentTheme = (): Theme =>
-    document.documentElement.dataset.theme === "light" ? "light" : "dark";
-
-  for (const root of document.querySelectorAll<HTMLElement>("[data-jive-workflow-showcase]")) {
-    const stage = root.querySelector<HTMLElement>("[data-wf-stage]");
-    const summary = root.querySelector<HTMLElement>("[data-wf-summary]");
-    const tabs = Array.from(root.querySelectorAll<HTMLButtonElement>("[data-wf-id]"));
-    if (!stage || !summary || tabs.length === 0) continue;
-
-    let active = EXAMPLE_WORKFLOWS[0]!;
-    let view: ActivityView | undefined;
-
-    const mount = () => {
-      const theme = currentTheme();
-      if (!view) {
-        view = mountActivity({
-          ...ACTIVITY_VIEW_DEFAULTS,
-          element: stage,
-          workflow: active.workflow,
-          theme,
-        });
-      } else {
-        view.update({
-          ...ACTIVITY_DEFAULTS,
-          workflow: active.workflow,
-          maybeRuntime: Option.none(),
-          theme,
-        });
-      }
-    };
-
-    const select = (id: string) => {
-      const next = EXAMPLE_WORKFLOWS.find((candidate) => candidate.id === id);
-      if (!next) return;
-      active = next;
-      summary.textContent = next.summary;
-      for (const tab of tabs) {
-        const selected = tab.dataset.wfId === id;
-        tab.classList.toggle("is-active", selected);
-        tab.setAttribute("aria-selected", selected ? "true" : "false");
-      }
-      mount();
-    };
-
-    for (const tab of tabs) {
-      tab.addEventListener("click", () => {
-        if (tab.dataset.wfId) select(tab.dataset.wfId);
-      });
-    }
-
-    const themeObserver = new MutationObserver(() => {
-      if (view) mount();
-    });
-    themeObserver.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: ["data-theme"],
-    });
-
-    mount();
-  }
+  import "./workflow-showcase";
 </script>
 
 <style>

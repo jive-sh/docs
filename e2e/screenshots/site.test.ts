@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { Option } from "effect";
-import { builtRoute, builtRoutes, contentRoute, coverageFailures, navigationPath, pageProblems } from "./site";
+import { builtRoute, builtRoutes, contentRoute, coverageFailures, navigationPath, pageProblems, routeFile } from "./site";
 
 const ORIGIN = "http://127.0.0.1:4321";
 
@@ -79,6 +79,12 @@ describe("builtRoute", () => {
     { file: "guides/setup.html", path: "/guides/setup.html", name: "guides-setup" },
   ])("serves $file at $path", ({ file, path, name }) => {
     expect(builtRoute(file)).toEqual({ path, name });
+  });
+
+  test("is served from the file routeFile names, for every HTML file of the build", () => {
+    const pages = BUILT_FILES.filter((file) => file.endsWith(".html"));
+    expect(builtRoutes(pages).map((route) => routeFile(route.path)).sort()).toEqual([...pages].sort());
+    expect(routeFile("/guides/setup.html")).toBe("guides/setup.html");
   });
 
   test("lists only the HTML files of the build, in path order", () => {

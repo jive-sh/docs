@@ -1,5 +1,6 @@
 {
-  "extends": "astro/tsconfigs/strict",
+  "extends": ["astro/tsconfigs/strict", "jive-abstract-app-cloudflare-pages/tsconfig.json"],
+  "compilerOptions": { "lib": ["ESNext", "DOM"] },
   "include": [".astro/types.d.ts", "**/*"],
   "exclude": ["dist"]
 }
