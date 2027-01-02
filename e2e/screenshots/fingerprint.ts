@@ -25,8 +25,7 @@ const digestOf = (files: ReadonlyArray<readonly [string, string]>): string => {
   return sha256(lines.join(""));
 };
 
-const showsSearch = (shot: Shot): boolean =>
-  shot.state._tag === "SearchOpen" || shot.state._tag === "SearchResults" || shot.state._tag === "SearchNoResults";
+const showsSearch = ({ state }: Shot): boolean => state._tag === "SearchOpen" || state._tag === "SearchResults" || state._tag === "SearchNoResults";
 
 /**
  * A digest of everything a capture's picture depends on: its identity and state, its viewport and theme, the HTML of its
