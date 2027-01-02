@@ -131,8 +131,10 @@ as static site publishing does on GitHub Pages and on Cloudflare Pages
 
 ### Connector runtime: private Cloudflare Workers behind a Connector Gateway
 
-**Decided**, not built. Today every connector runs as a Convex component inside each organization's own Convex
-deployment, and no Connector Gateway exists. In the decided design:
+**Decided, not built** (recorded 2027-01-01 in
+[jive-sh/jive-abstract-connector#30](https://github.com/jive-sh/jive-abstract-connector/issues/30)). Connectors
+currently run as Convex components in each organization's deployment, and no Connector Gateway exists. The following
+changes are planned.
 
 - **External connectors run as private Cloudflare Workers.** Each connector that calls an outside system (`github`,
   `digitalocean`, `cloudflare`, `convex`, `jira`, `maple`, `npm` and `typesafe`) runs as one private Cloudflare Worker
@@ -144,9 +146,16 @@ deployment, and no Connector Gateway exists. In the decided design:
   A request for another organization's connection is refused with the same error as a connection that doesn't exist.
 - **Authorization stays in the organization.** The organization's Convex code keeps every permission check, as on
   `main` today (above). Connectors keep no `grants` tables and store only sealed connection credentials.
-- **Webhooks are verified at the edge.** The Gateway receives each outside system's webhooks at `/webhooks/<connector>`,
-  has the connector verify them, drops forged payloads before they reach Convex, and forwards verified events to the
-  organization.
+- **Storage is limited to connection data.** The platform keeps sealed credentials, bounded connection metadata,
+  organization OAuth client settings and Gateway mappings. Connectors get no general-purpose database, cache or timers.
+- **Clients resume sign-in.** The [generated organization client](https://github.com/jive-sh/jive-abstract-organization/issues/85)
+  passes a short-lived `continuationToken` back on each poll. The connector needs no table of pending sign-ins.
+- **The [package indexer](https://github.com/jive-sh/edge/issues/2) deploys new versions.** When it detects a new
+  connector release on npm, it deploys the private Worker and records the live version in the package index.
+  The connector's deployment job waits for that version.
+- **Webhook verification is under review.** The [Gateway proposal](https://github.com/jive-sh/jive-abstract-connector/issues/31)
+  would verify signatures before forwarding events to Convex. The [shared ingress design](/resources/webhooks/)
+  describes secret-free filtering and durable delivery. The order of signature verification and queuing is still open.
 - **Discovery reads local metadata.** `connectors:discover`, `connectors:groups` and the Jive app read a copy of each
   connection's metadata in the organization's Convex deployment, with no call to a Worker.
 - **Org-local connectors stay Convex components.** A connector whose state belongs in the organization's own database
@@ -180,19 +189,21 @@ schema rejects any other key. A package still on the legacy `jive.cicd` block mu
 preview operations. For previews, use Cloudflare Pages
 ([Static site publishing (Cloudflare Pages)](#static-site-publishing-cloudflare-pages)).
 
-The deploy job calls each operation as a resource provider method through the Jive command line,
-`jive org <owner> on static-site-host.site <action> --input @<file>`
-([`jive org … on`](https://github.com/jive-sh/jive/blob/6b97ef104adb640febf3e655bc0f9563a41d91b2/README.md#commands),
-`@jive-sh/jive` 0.37.0+). In a GitHub Actions job, the released command line (`0.49.0`) signs in with the job's OIDC
-token, reads the organization's live connector schemas through `POST /ci/connectors/discover`, and calls the action
-through `POST /ci/connectors/on`. The organization's server resolves the connection bound to the repository and runs the
-action under the job's verified holder
-([`connectors:on`](https://github.com/jive-sh/jive-abstract-organization/blob/188261152c2ea2ae2b2de5862baf652eb6cada65/README.md#generic-cli-v2-connector-apis-connect-disconnect-discover-on)).
-On `main` of `@jive-sh/jive` and `jive-abstract-organization`, not yet released, a job first runs `jive login --ci`,
-which exchanges its OIDC token for a short-lived
-organization session through `POST /ci/session`, and then calls `connectors:discover` and `connectors:on` with that
-session; `jive-abstract-organization` keeps `/ci/connectors/*` as a deprecated route during the cutover.
-`<owner>` is the repository's GitHub owner in lowercase, and the site's id is `<owner>/<repository>`.
+For GitHub Pages, the deploy job calls `jive org <owner> on static-site-host.site <action> --input @<file>`.
+`<owner>` is the repository's GitHub owner in lowercase. The site ID is `<owner>/<repository>`.
+
+**CI sign-in is moving to organization sessions.** The deploy hook
+[runs the job's `jive`, or `bun x @jive-sh/jive`](https://github.com/jive-sh/jive-abstract-app-github-pages/blob/dfb59ecf96f9d24cd756da3054b8201add751256/src/internal/modules/jive-cli/impl.ts#L36-L62),
+and does not run `jive login --ci` first. [CLI 0.50.0](https://github.com/jive-sh/jive/actions/runs/53237638712/job/164867244526)
+[refuses connector calls in CI](https://github.com/jive-sh/jive/blob/b069af687882428af8a1bcc6ece03e3e358afb16/src/modules/org-connectors/impl.ts#L130-L144)
+until [`jive login --ci`](/cli/#ci-sessions) has started a job session. That login needs an organization that serves
+`POST /ci/session`, which no published `jive-abstract-organization` release has yet
+([Organization CI sessions](/server/sessions/#organization-ci-sessions)).
+[jive-sh/jive#49](https://github.com/jive-sh/jive/issues/49) tracks moving the Pages abstractions and organizations
+over. After that move, the job exchanges its ID token once and calls `connectors:discover` and `connectors:on` with the
+organization session. The organization resolves the repository's connection and runs the action under the job's
+verified identity. The [older `/ci/connectors/*` routes](https://github.com/jive-sh/jive-abstract-organization/blob/37c426f1c8844258351a92e399371081311b0819/app/ci-gate/http.ts#L129-L138)
+are deprecated.
 
 | Operation | Takes | Answers |
 | --- | --- | --- |
@@ -320,7 +331,17 @@ Each may also answer `missing` for a site the host has no record of. The deploy 
   deploy job only on `main` after a push or manual run. Its organization must grant that holder `preview` on the
   repository's own site, and `preview` can't publish production or change the site's domain.
 
-`stagePreviewFiles` and `stageFiles` stay within the same `siteFileLimits` as on GitHub Pages.
+Both [staging operations](https://github.com/jive-sh/jive-connector-cloudflare/blob/7443c1c6d38ae5ee95e4edcbdfc25f560b9cea86/src/component/cloudflare/sites.ts#L714-L758)
+use the same `siteFileLimits` as GitHub Pages. `stageFiles` requires the site's `publish` grant, and
+`stagePreviewFiles` requires `preview`. For each file, the connector returns the path and Git blob SHA-1 to the
+deploy job. Pass those pairs to `publish` or `publishPreview`.
+
+Cloudflare Pages uses a separate [BLAKE3 asset key](https://github.com/jive-sh/jive-connector-cloudflare/blob/7443c1c6d38ae5ee95e4edcbdfc25f560b9cea86/src/component/cloudflare/blake3.ts#L154-L169).
+The connector appends the file extension without its leading dot to the Base64-encoded contents, hashes that
+string and takes the first 32 hexadecimal characters. It checks which keys Pages already has, uploads only missing
+assets and records the key for each `(path, sha)` pair. At publication, the connector
+[looks up those keys](https://github.com/jive-sh/jive-connector-cloudflare/blob/7443c1c6d38ae5ee95e4edcbdfc25f560b9cea86/src/component/cloudflare/sites.ts#L788-L805)
+and rejects any file the site has not staged.
 
 ### Observability (Maple)
 

@@ -92,10 +92,10 @@ app; `requiredResources` is a compatibility shim for clients older than 0.84.0.
 
 ### Session sync to organizations
 
-**Built** (server 0.75.0+). The server pushes every change to a member's sessions and public passkeys to each
-organization's `POST /jive/session-sync`, signed with a secret the two share. It is an internal job, not a function a
-caller invokes ([drainOrganization](https://github.com/jive-sh/server/blob/b65f37ea060267d5449b874751b0acfdcd597d0b/convex/sessionSync.ts#L541-L693));
-[Sessions](/server/sessions/#session-sync) describes what it sends and how an organization uses it.
+**Built** (server 0.75.0+). An [internal job](https://github.com/jive-sh/server/blob/b65f37ea060267d5449b874751b0acfdcd597d0b/convex/sessionSync.ts#L541-L693) sends signed updates to each recipient's `POST /jive/session-sync`.
+When a session opens or renews, or a member adds a passkey, the server queues updates only for organizations
+with sync enabled among the account's first 512 memberships. See [Session sync](/server/sessions/#session-sync)
+for delivery limits and the separate rules for sign-out and passkey removal.
 
 ### Billing and usage tiers
 
@@ -108,11 +108,22 @@ caller invokes ([drainOrganization](https://github.com/jive-sh/server/blob/b65f3
 | [`organizations:usage`, `billing`, `billingSnapshot`](https://github.com/jive-sh/server/blob/b65f37ea060267d5449b874751b0acfdcd597d0b/convex/organizations.ts#L750) | Each managed organization's Convex usage this month, and its projected cost for owners |
 | [`POST <site>/billing-status`](https://github.com/jive-sh/server/blob/b65f37ea060267d5449b874751b0acfdcd597d0b/convex/http.ts#L116-L132) | Jive's billing organization reports that an account's billing status changed |
 
-Every managed organization has one of three tiers, `free` (the default), `pro` or `scale`. Each tier sets monthly
-limits per deployment on database I/O, function calls, data egress, and query and mutation compute, each with a warning
-level at 80% of the limit. The server applies the active tier's limits to the organization's Convex deployment every
-hour
-([client-exports.ts](https://github.com/jive-sh/server/blob/b65f37ea060267d5449b874751b0acfdcd597d0b/client-exports.ts#L20-L122)).
+**Built.** Each managed organization has a [usage tier](https://github.com/jive-sh/server/blob/b65f37ea060267d5449b874751b0acfdcd597d0b/client-exports.ts#L20-L122)
+of `free` (the default), `pro` or `scale`. The tier sets monthly limits per deployment on database I/O,
+function calls, data egress, and query and mutation compute. Convex enforces the configured
+[warning at 80% and shutoff at 100%](https://github.com/jive-sh/server/blob/b65f37ea060267d5449b874751b0acfdcd597d0b/convex/model/convexUsageLimits.ts#L226-L234).
+
+The [usage period](https://github.com/jive-sh/server/blob/b65f37ea060267d5449b874751b0acfdcd597d0b/convex/model/organizationBilling.ts#L40-L46)
+starts on the first day of each month at **00:00 UTC**. The server rolls over the usage display then.
+At two minutes past each hour it refreshes the billing and storage figures. At five minutes past each
+hour it checks the configured limits and retries any changes that did not take effect. These
+[hourly jobs](https://github.com/jive-sh/server/blob/b65f37ea060267d5449b874751b0acfdcd597d0b/convex/crons.ts#L17-L24)
+do not reset the monthly counters.
+
+The spending cap on Jive's Convex team is separate from these per-deployment limits and follows Convex's own billing
+period, not the first of the month. On 2027-01-01, Convex shut off every deployment in the team when the period's spend
+reached the cap, although each deployment's monthly counters had just reset; that period ends on 2027-01-26
+([incident](https://github.com/jive-sh/workflow-platform/issues/41#issuecomment-8269402533)).
 
 ### Package index
 

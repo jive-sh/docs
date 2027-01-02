@@ -109,9 +109,11 @@ key, GitHub token or other credential that writes to GitHub.
 
 During `jive:cicd:deploy`, `jive-abstract-app-github-pages` runs
 `jive org <owner> on static-site-host.site <action>` for `publishedFiles`, `stageFiles`, `publish` and `publication`.
-The command line signs in to the organization's own server with the job's GitHub Actions ID token and calls each action
-through `POST /ci/connectors/on`. The organization's GitHub connector, holding the sealed GitHub sign-in, writes the
-files to `gh-pages` itself:
+Before CLI 0.50.0, the command line sent the job's GitHub Actions ID token with each call to
+`POST /ci/connectors/on` on the organization's own server. CLI 0.50.0 needs a job session from `jive login --ci`
+first, which the Pages abstractions don't yet start
+([Static site publishing](/resources/providers/#static-site-publishing-github-pages)). Either way, the organization's
+GitHub connector, holding the sealed GitHub sign-in, writes the files to `gh-pages` itself:
 
 - A deploy job (`repository:<id>`) publishes only under the organization's `publish` grant on its own site, pinned to
   the repository's GitHub ID.
@@ -143,16 +145,25 @@ itself. A site's repository keeps no `CLOUDFLARE_API_TOKEN`, and the shared pipe
 - Attaching the production custom domain takes `administer` on the site, and pointing its DNS `CNAME` at the Pages
   project takes `write` on the `domain-host.recordSet`. Only a production deploy does either.
 
-The steps, operations and guarantees:
-[Static site publishing (Cloudflare Pages)](/resources/providers/#static-site-publishing-cloudflare-pages).
+For [asset staging](https://github.com/jive-sh/jive-connector-cloudflare/blob/7443c1c6d38ae5ee95e4edcbdfc25f560b9cea86/README.md#L143-L146),
+the connector obtains a short-lived upload token for the Pages project. It uses BLAKE3 asset keys to check
+which files Pages needs and uploads only those files. The job receives paths and Git blob SHA-1 values.
+The upload token stays with the connector. The `preview` grant allows `stagePreviewFiles`, while production
+staging through `stageFiles` requires `publish`.
+
+See [Static site publishing (Cloudflare Pages)](/resources/providers/#static-site-publishing-cloudflare-pages).
 
 ## Credentials an organization's server issues
 
 **Built.** A deploy job (`repository:<id>`: the shared pipeline's deploy job on `main` after a push or manual run)
 calls `POST /ci/connectors/issue` on its organization's own server with a connection and one resource grant,
 `{ resourceType, instance, permission }`. The organization checks the job's grant, and the connector's
-`connection.issue` mints a credential for that one resource: it refuses `*`, and it never returns the connection's own
-token. A pull request's or a build's job (`ci-job:<id>`) can't call this route.
+`connection.issue` answers for that one resource and refuses `*`. Most connectors mint a new, short-lived credential
+and never return the connection's own token. The exception is a
+[Convex deployment-key connection](https://github.com/jive-sh/jive-connector-convex/blob/fa6ad291050fd82be3e07a5a02eddafd82229669/README.md#L11-L13):
+it returns the stored deployment key itself, with all of that key's permissions and no expiry set by Jive, while a
+Convex account connection mints a new key that lasts one hour. A pull request's or a build's job (`ci-job:<id>`) can't
+call this route.
 
 | Connector | Grant | Variables | Lasts | What the credential can do |
 | --- | --- | --- | --- | --- |

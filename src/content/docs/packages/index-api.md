@@ -1,6 +1,6 @@
 ---
 title: Package index API
-description: List the public Jive packages on npm by kind, from @jive-sh/server or from the jive-sh/package-index static catalog.
+description: List public Jive packages by kind through the server API and learn how the planned static catalog differs.
 ---
 
 Jive keeps an index of the public npm packages that follow the [package naming conventions](/packages/names/), so the
@@ -15,22 +15,25 @@ Each package has one of four kinds, set by the start of its name:
 | `resource-provider` | `jive-resource-provider-` |
 | `workflow` | `jive-agentic-workflow-` |
 
-Two sources publish the index. `@jive-sh/server` serves it today. The static catalog in
-[`jive-sh/package-index`](https://github.com/jive-sh/package-index) is meant to replace it but has no entries yet.
+Use the Convex API in `@jive-sh/server` to list packages. The
+[planned replacement](https://github.com/jive-sh/package-index/issues/1) is a static catalog. Its
+[initial snapshot](https://github.com/jive-sh/package-index/blob/e6dc865b2fd3f8ed9ba78059732a6956bf1e3461/index.json)
+contains no packages and has no update timestamp.
 
 | Source | Status | Read it with |
 | --- | --- | --- |
-| [`@jive-sh/server`](#from-jive-shserver) | **Built**, the source to read today | `GET <site>/package-index`, or the Convex query `packageIndex:list` |
-| [`jive-sh/package-index`](#static-catalog-jive-shpackage-index) | **Built** in `@jive-sh/edge`; the published catalog is still empty | `GET https://raw.githubusercontent.com/jive-sh/package-index/main/index.json` |
+| [`@jive-sh/server`](#from-jive-shserver) | **Built** on Convex | `GET <site>/package-index`, or the Convex query `packageIndex:list` |
+| [`jive-sh/package-index`](#static-catalog-jive-shpackage-index) | **Built** in `@jive-sh/edge`. Publication is pending. | `GET https://raw.githubusercontent.com/jive-sh/package-index/main/index.json` |
 
 ## From `@jive-sh/server`
 
 **Built** ([packageIndex.ts](https://github.com/jive-sh/server/blob/b65f37ea060267d5449b874751b0acfdcd597d0b/convex/packageIndex.ts#L8-L58),
 [http.ts](https://github.com/jive-sh/server/blob/b65f37ea060267d5449b874751b0acfdcd597d0b/convex/http.ts#L164-L177)).
-The route is served on the server's Convex HTTP Actions origin. That origin has no `jive.sh` domain:
-`https://api.jive.sh` serves only Convex's client API. Today it is the production deployment's own address,
-`https://adventurous-viper-740.convex.site`, which changes if the deployment is replaced
-([README](https://github.com/jive-sh/server/blob/b65f37ea060267d5449b874751b0acfdcd597d0b/README.md#L1016-L1019)).
+Use the server's Convex HTTP Actions origin for this route. The
+[production deployment](https://github.com/jive-sh/server/blob/b65f37ea060267d5449b874751b0acfdcd597d0b/README.md#L1016-L1019)
+is `adventurous-viper-740`, so its HTTP Actions origin is `https://adventurous-viper-740.convex.site`.
+Use the corresponding `.convex.site` origin if the deployment changes. The custom domain `https://api.jive.sh`
+serves the Convex client API.
 
 ```sh
 curl 'https://adventurous-viper-740.convex.site/package-index?kind=resource-provider'

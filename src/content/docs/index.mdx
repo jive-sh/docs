@@ -74,17 +74,19 @@ actually compose. Jive unifies the operational backbone required to run an entir
 
 <CardGrid>
   <Card title="Zero-credential IAM & sealed connectors" icon="approve-check">
-    Declare connectors, workflows, resource providers, resource groups, and teams in TypeScript
-    ([`src/index.ts`](/organizations/), compiled into `dist/convex/` at build time), while user records and `0..N` team
-    memberships live dynamically in your org's Convex server. Join a team and immediately inherit every permission you
-    need; leave and access stops. People sign in with passkeys, CI with GitHub OIDC, and workers with scoped
-    sessions—credentials stay sealed inside your org's Convex connectors, never on developer laptops or in repository
-    secrets.
+    Define connectors, workflows, resource providers, resource groups, and teams in
+    [`src/index.ts`](/organizations/). Members receive the combined permissions of their teams. When they leave a
+    team, they keep any permissions their other teams grant.
+    People sign in with passkeys, CI uses GitHub OIDC, and workers use scoped sessions. Your organization's
+    connectors keep credentials sealed, so developers and CI jobs can use them without storing them on laptops
+    or in repository secrets.
   </Card>
   <Card title="Declarative infrastructure & provisioning" icon="add-document">
-    Each deploy validates your organization definition, reconciles live grants automatically, and ensures what you
-    deploy to exists—the npm package, the Convex deployment, the repository, the DNS record, the cloud compute pool—with
-    zero dashboard clicking.
+    Declare resources and access rules in your organization's code. Deploying the organization publishes those rules
+    and runs [setup](/resources/provision/) for configured resources that support it. Under the newer
+    [authorization contract](/organizations/#authorization-in-organization-code), the organization's server checks
+    permissions on each request. Organizations on the current release still copy their grants into each connector when
+    they deploy, until they cut over.
   </Card>
   <Card title="Polyrepo workspaces & zero-YAML CI" icon="seti:git">
     Keep every library, app, server, connector, resource provider, and workflow in its own repository and version while
@@ -156,9 +158,10 @@ one cohesive backend and infrastructure layer per concern:
     package is a package—an [abstraction](/packages/abstracts/)—so anyone can publish a new kind.
   </Card>
   <Card title="Teams in IaC, people in the DB" icon="open-book">
-    Resource graphs, connectors, workflows, and team permissions live in version-controlled TypeScript (`src/index.ts`,
-    compiled into `dist/convex/` at build time), while user accounts and `0..N` team memberships update dynamically in
-    the org's Convex server.
+    Define resources, connectors, workflows, and team permissions in version-controlled TypeScript
+    (`src/index.ts`, compiled into `dist/convex/` at build time). Jive's central server stores accounts and
+    organization memberships. Your organization's Convex database stores [team assignments](/organizations/).
+    You can change those assignments without redeploying.
   </Card>
   <Card title="Workflows, not prompts" icon="list-format">
     Every workflow compiles from BPMN + TypeScript into typed, durable steps with explicit budgets, queues, and
