@@ -303,10 +303,17 @@ const panAndZoom = Effect.fn(function* (page: Page): Effect.fn.Return<void, stri
   if (zoom.trim() === "100%") return yield* Effect.fail("Zoom in left the diagram at 100%");
   const zoomed = yield* transform();
   if (zoomed === before) return yield* Effect.fail("Zoom in did not change the diagram's scale");
+  yield* playwright("Cannot scroll the diagram into view", () => canvas.evaluate((node) => node.scrollIntoView({ block: "center", inline: "nearest" })));
   const maybeBox = Option.fromNullishOr(yield* playwright("Cannot measure the canvas", () => canvas.boundingBox()));
   if (Option.isNone(maybeBox)) return yield* Effect.fail("The diagram's canvas is not on screen");
+  const viewport = yield* playwright("Cannot measure the window", () => page.evaluate(measureWindow));
   const { x, y, width, height } = maybeBox.value;
-  const from = { x: x + width / 2, y: y + Math.min(height, 400) / 2 };
+  const visibleLeft = Math.max(x, 0);
+  const visibleRight = Math.min(x + width, viewport.width);
+  const visibleTop = Math.max(y, 64);
+  const visibleBottom = Math.min(y + height, viewport.height);
+  if (visibleRight - visibleLeft < 80 || visibleBottom - visibleTop < 140) return yield* Effect.fail("The diagram's canvas is not on screen");
+  const from = { x: visibleLeft + (visibleRight - visibleLeft) * 0.6, y: visibleTop + (visibleBottom - visibleTop) * 0.7 };
   yield* playwright("Cannot drag the diagram", async () => {
     await page.mouse.move(from.x, from.y);
     await page.mouse.down();
