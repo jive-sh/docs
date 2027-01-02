@@ -36,7 +36,7 @@ import { CONTENT_DIR, SITE_DIR, builtRoutes, coverageFailures } from "./site";
 const OUTPUT_DIR = "docs-screenshots";
 
 /** The code that decides what a capture shows, so a change to it changes every capture's fingerprint. */
-const CAPTURE_SOURCES = ["e2e/screenshots/browser.ts", "e2e/screenshots/plan.ts"];
+const CAPTURE_SOURCES = ["e2e/screenshots/browser.ts", "e2e/screenshots/occlusion.ts", "e2e/screenshots/plan.ts"];
 
 const formatIssue = SchemaIssue.makeFormatterDefault();
 
