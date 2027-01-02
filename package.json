@@ -22,7 +22,7 @@
   },
   "dependencies": {
     "@astrojs/starlight": "^0.42.8",
-    "@jive-sh/workflow-platform": "8.11.0",
+    "@jive-sh/workflow-platform": "8.14.1",
     "astro": "^7.2.10",
     "astro-mermaid": "^2.2.0",
     "effect": "^4.2.3",
