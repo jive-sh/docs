@@ -1,4 +1,4 @@
-import { Array as Arr, Option, pipe } from "effect";
+import { Array as Arr, Option } from "effect";
 import type { AstroIntegration } from "astro";
 
 /**
@@ -63,7 +63,8 @@ const isEmpty = (cell: TreeElement): boolean => plainText(cell) === "" && !cell.
  * else `data-empty`. A table with no header row gets none, since nothing names its columns.
  */
 export const tableCellAttributes = (table: TreeElement): ReadonlyArray<CellAttribute> => {
-  const maybeHeaderRow = pipe(childElements(table, "thead"), Arr.flatMap((head) => childElements(head, "tr")), Arr.head);
+  const headerRows = childElements(table, "thead").flatMap((head) => childElements(head, "tr"));
+  const maybeHeaderRow = Arr.head(headerRows);
   if (Option.isNone(maybeHeaderRow)) return [];
   const headers = cellsOf(maybeHeaderRow.value).map(plainText);
   const rows = childElements(table, "tbody").flatMap((body) => childElements(body, "tr"));
