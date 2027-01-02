@@ -31,6 +31,9 @@ export const builtRoute = (file: string): Route => {
   return { path: `/${file}`, name: nameOf(file.replace(/\.html$/, "").split("/")) };
 };
 
+/** The HTML file under `SITE_DIR` that serves a route's path: the inverse of `builtRoute`. */
+export const routeFile = (path: string): string => (path.endsWith("/") ? `${path.slice(1)}${INDEX_FILE}` : path.slice(1));
+
 /** Every page of the built site, from the paths of the files under `SITE_DIR`, in path order. */
 export const builtRoutes = (files: ReadonlyArray<string>): ReadonlyArray<Route> => {
   const routes = files.filter((file) => file.endsWith(".html")).map(builtRoute);

@@ -11,6 +11,7 @@ export default defineConfig({
       title: "Jive",
       logo: { light: "./src/assets/jive-mark-light.svg", dark: "./src/assets/jive-mark-dark.svg" },
       social: [{ icon: "github", label: "GitHub", href: "https://github.com/jive-sh" }],
+      components: { Header: "./src/components/Header.astro" },
       sidebar: [
         { label: "Start here", items: ["introduction"] },
         { label: "Organizations & Teams", slug: "organizations" },
