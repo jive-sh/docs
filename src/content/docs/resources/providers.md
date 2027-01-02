@@ -35,7 +35,6 @@ for connector implementations.
 | backend-host | server, deployment | jive-connector-convex, jive-connector-cloudflare |
 | task-board | board, task | jive-connector-jira |
 | compute | worker, filesystem | jive-connector-digitalocean |
-| workpool | pool, machine, task | jive-connector-workpool-convex |
 | observability | metric, monitor, log, dashboard | jive-connector-maple |
 | object-store | bucket | jive-connector-cloudflare |
 | classifier | classifier | jive-connector-typesafe |
@@ -45,14 +44,14 @@ for connector implementations.
 This documentation site, `docs.jive.sh`, is a `static-site-host.site` on `jive-connector-cloudflare`
 ([Static site publishing (Cloudflare Pages)](#static-site-publishing-cloudflare-pages)).
 
-- **`workpool`**
-  ([`jive-resource-provider-workpool`](https://github.com/jive-sh/jive-resource-provider-workpool/tree/027ce5ab9ec97fcb92c96717f91ec3f878255adb)
-  `0.3.0`) coordinates workers across laptops and cloud machines. A `pool` holds the pool's timing settings, a
-  `machine` (`<pool>/<deviceId>`) is one device's slots, capabilities and heartbeat, and a `task` (`<pool>/<taskId>`)
-  is one queued or running piece of work.
+- **`workpool`** is retired. On 2027-01-02 Alex retired
+  [`jive-resource-provider-workpool`](https://github.com/jive-sh/jive-resource-provider-workpool/tree/8b42bb29d3245f1e5e3e752cd79e1d27f277a414)
+  and
   [`jive-connector-workpool-convex`](https://github.com/jive-sh/jive-connector-workpool-convex/tree/4296f4b7606ab1762fa53bd61e35505ef29141a6)
-  implements it inside the organization's own Convex deployment with `auth: "none"`: it needs no sign-in, no outside
-  credential and no `CONNECTION_KEY`, and each worker watches its own tasks through a reactive Convex query.
+  before any organization installed them
+  ([jive-sh/workflow-platform#42](https://github.com/jive-sh/workflow-platform/issues/42)). Coordinating workers across laptops and cloud machines is moving into
+  `@jive-sh/workflow-platform` and `jive-abstract-organization`. No release does this yet
+  ([Where steps run](/workflows/#where-steps-run)).
 - **`agentic`**
   ([`jive-resource-provider-agentic`](https://github.com/jive-sh/jive-resource-provider-agentic/tree/4a365231bed1cf9bd8c4ba041e6e5b25b14dc3fb)
   `0.1.1`) defines one resource type, `generative-inference`: a model subscription with the ID `<subscription>`.
@@ -159,8 +158,10 @@ changes are planned.
 - **Discovery reads local metadata.** `connectors:discover`, `connectors:groups` and the Jive app read a copy of each
   connection's metadata in the organization's Convex deployment, with no call to a Worker.
 - **Org-local connectors stay Convex components.** A connector whose state belongs in the organization's own database
-  stays a Convex component, such as `jive-connector-workpool-convex`, which schedules work in Convex transactions and
-  serves reactive watch queries.
+  stays a Convex component with `auth: "none"`
+  ([jive-sh/jive-abstract-connector#30](https://github.com/jive-sh/jive-abstract-connector/issues/30)). None is
+  offered now that `jive-connector-workpool-convex` is retired
+  ([jive-sh/workflow-platform#42](https://github.com/jive-sh/workflow-platform/issues/42)).
 - **Self-hosted organizations choose.** A self-hosted organization either uses Jive's managed Connector Gateway or runs
   the same Gateway and connector Workers in its own Cloudflare account.
 
@@ -410,8 +411,9 @@ in-process signing, resolving explicit (`<connector>.<id>`) or default `<resourc
 resource `setup` operations on organization deploy, and authenticating callers. It holds no provider-specific logic, no
 system-specific routes, and no workflow runtime. Under the decided Connector Gateway runtime
 ([Connector runtime](#connector-runtime-private-cloudflare-workers-behind-a-connector-gateway)), it will call external
-connectors through the Gateway and mount as Convex components only org-local connectors such as
-`jive-connector-workpool-convex`.
+connectors through the Gateway and mount only org-local connectors as Convex components. None is offered now that
+`jive-connector-workpool-convex` is retired
+([jive-sh/workflow-platform#42](https://github.com/jive-sh/workflow-platform/issues/42)).
 
 **Current implementation vs target** (`jive-abstract-organization` `0.114.0` on `main` at
 [1882611](https://github.com/jive-sh/jive-abstract-organization/tree/188261152c2ea2ae2b2de5862baf652eb6cada65/app);

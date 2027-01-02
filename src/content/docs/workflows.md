@@ -16,8 +16,8 @@ built, the part says "not built") or **Direction** (where Alex has said Jive is 
 **Decided** (Alex, 2026-11-19: "workflows all the way down"; 2026-11-27: "a workflow is a workflow. there's no "type"
 of workflow"). **Built** in `@jive-sh/workflow-platform` since 1.0.0.
 This page's examples and links describe [7.1.0](https://github.com/jive-sh/workflow-platform/blob/d25de97b17a6267e045c4ee6a4990b50880cac02/README.md#L1-L6).
-Newer majors are published: [8.10.0](https://github.com/jive-sh/workflow-platform/actions/runs/53247698095) shipped on
-2027-01-02. The [workflow compiler](https://www.npmjs.com/package/jive-abstract-agentic-workflow/v/0.16.1) still declares
+Newer majors are published: [8.11.0](https://github.com/jive-sh/workflow-platform/actions/runs/53250894659), the latest,
+shipped on 2027-01-02. The [workflow compiler](https://www.npmjs.com/package/jive-abstract-agentic-workflow/v/0.16.1) still declares
 `@jive-sh/workflow-platform` `^5.0.0` as its peer, and which versions it will support is
 [not decided](https://github.com/jive-sh/jive-abstract-agentic-workflow/issues/10). Check that issue before upgrading.
 
@@ -186,15 +186,21 @@ A worker is one of two kinds:
   [Upgrading to 7.0](https://github.com/jive-sh/workflow-platform/blob/d25de97b17a6267e045c4ee6a4990b50880cac02/README.md#L35-L52)).
   `jive-agentic-workflow-compute-check` proves that path end to end for an organization.
 
-**Built as separate packages:** the workpool resource provider
-([`jive-resource-provider-workpool`](https://github.com/jive-sh/jive-resource-provider-workpool)) and its default Convex
-connector ([`jive-connector-workpool-convex`](https://github.com/jive-sh/jive-connector-workpool-convex)) coordinate a
-mixed fleet of laptops, pods and cloud machines. Each machine registers its own device record, renews it with a slow
-heartbeat, and watches a live query of the tasks assigned to it. The workpool assigns queued tasks to eligible online
-machines and reassigns expired claims. `@jive-sh/workflow-platform` formats a step's repository affinity as the
-`<repo>#<branch>` key a workpool matches against the machines that hold it warm. Choosing a machine by what it holds
-is still open
-([jive-sh/workflow-platform#42](https://github.com/jive-sh/workflow-platform/issues/42)).
+**Decided, not built** (2027-01-02, recorded in
+[jive-sh/workflow-platform#42](https://github.com/jive-sh/workflow-platform/issues/42)). Alex retired the workpool
+resource provider
+([`jive-resource-provider-workpool`](https://github.com/jive-sh/jive-resource-provider-workpool/tree/8b42bb29d3245f1e5e3e752cd79e1d27f277a414))
+and its Convex connector
+([`jive-connector-workpool-convex`](https://github.com/jive-sh/jive-connector-workpool-convex/tree/4296f4b7606ab1762fa53bd61e35505ef29141a6)).
+No organization had installed either. Coordinating a mixed fleet of laptops and cloud machines becomes part of the
+organization's own workflow runtime, `@jive-sh/workflow-platform` with `jive-abstract-organization`. It will be the only
+queue of tasks, and it will assign each task to an eligible online machine. Each machine will register itself, renew
+its registration with a slow heartbeat, and watch a live query of the tasks assigned to it. If a machine doesn't claim
+a task in time, the task goes to another machine. The first part is being built on the unmerged
+[`verify/first-party-pool`](https://github.com/jive-sh/workflow-platform/commit/0c39eeeeb1e9ab51fa9b6f3d460668cb34f077e8)
+branch. No release includes it yet: 8.11.0 still turns a step's repository affinity into the `<repo>#<branch>` key that
+a workpool was to match against the machines holding that branch warm
+([README](https://github.com/jive-sh/workflow-platform/blob/07661bbee936aa45692e7887821388a351b510ab/README.md#L1432-L1434)).
 
 ## Seeing a workflow
 
