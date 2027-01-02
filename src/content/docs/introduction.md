@@ -174,7 +174,7 @@ Workers and D1 backends), `jive-abstract-app-expo` (Expo apps), `jive-abstract-a
 
 **Resources** follow the same contract/implementation split. A **resource provider** defines one vendor-agnostic kind
 of outside system (`git-host`, `package-registry`, `compute`, `observability`, `static-site-host`, `task-board`,
-`domain-host`, `classifier`, `workpool`) and its typed resource IDs and operations. A **connector** (`github`, `npm`,
+`domain-host`, `classifier`) and its typed resource IDs and operations. A **connector** (`github`, `npm`,
 `digitalocean`, `maple`, `cloudflare`, `convex`, `jira`, `typesafe`) implements that contract as an isolated Convex
 component. Workflows and packages declare only the resource provider they need, so an organization can swap vendors
 without rewriting workflows ([Connectors](/resources/providers/)).

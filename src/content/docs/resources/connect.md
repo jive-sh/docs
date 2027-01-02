@@ -26,9 +26,10 @@ moves external connectors behind a Gateway, and authorization stays in organizat
 sealed credentials and bounded connection metadata, with no general-purpose database, cache or timers. For multi-step
 sign-in, the [generated client](https://github.com/jive-sh/jive-abstract-organization/issues/85) will pass a short-lived
 `continuationToken` back on each poll, so no table of pending sign-ins is needed. The
-[package indexer](https://github.com/jive-sh/edge/issues/2) will deploy each new connector release. The
-organization-local `jive-connector-workpool-convex` stays a Convex component. Until then, existing device flows keep
-their polling records on the organization's server.
+[package indexer](https://github.com/jive-sh/edge/issues/2) will deploy each new connector release. Until then,
+existing device flows keep their polling records on the organization's server. An organization-local connector stays
+a Convex component. None is offered now that `jive-connector-workpool-convex` is retired
+([jive-sh/workflow-platform#42](https://github.com/jive-sh/workflow-platform/issues/42)).
 
 Installing a connector needs a git-host account that can write to the organization’s own repository, the one its server deploys from. Installation commits the dependency through the account pinned to that repository.
 
