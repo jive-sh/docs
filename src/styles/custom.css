@@ -5,8 +5,10 @@
  * screenshot, sees its right-hand columns cut off at the column's edge. Here each row of a table is a card that names
  * every value with its column's header, read from the `data-label` that src/markdown/table-labels.ts writes on each cell
  * at build time. Where the column is at least 30rem wide, a table of five columns or fewer is a grid again, as wide as
- * the column, with its text wrapped to fit. A table of six or more columns stays as cards at every width Starlight's
- * 45rem column allows, since six columns of identifiers don't fit legibly across it.
+ * the column, with its text wrapped to fit. From 40rem, each column of that grid is at least as wide as its longest word,
+ * or longest part of code between the points src/markdown/table-labels.ts marks with `wbr`, so nothing breaks mid-word.
+ * A table of six or more columns stays as cards at every width Starlight's 45rem column allows, since six columns of
+ * identifiers don't fit legibly across it.
  * e2e/screenshots/tables.ts fails the screenshot run when a table is wider than the column or a cell has no label.
  *
  * Each card rule matches through :where(), so it weighs no more than the table's own selector, and the grid below,
@@ -38,18 +40,18 @@
   }
 
   & :where(tr) {
-    padding-inline: 0.875rem;
+    padding-inline: 0.75rem;
     border: 1px solid var(--sl-color-gray-5);
     border-radius: 0.5rem;
   }
 
   & :where(tr + tr) {
-    margin-block-start: 0.75rem;
+    margin-block-start: 0.5rem;
   }
 
   & :where(td) {
     min-width: 0;
-    padding: 0.625rem 0;
+    padding: 0.45rem 0;
     border-bottom: 0;
     text-align: start;
     overflow-wrap: anywhere;
@@ -118,12 +120,42 @@
     }
 
     /*
-     * Wraps anywhere rather than growing the table past the column, and keeps every column at least 7.5rem or a fifth of
-     * the column's width, so a long identifier in one column doesn't squeeze a short one into a letter per line.
+     * Below 40rem, where five columns' words may not fit side by side, wraps anywhere rather than growing the table past
+     * the column, and keeps every column at least 7.5rem or a fifth of the column's width, so a long identifier in one
+     * column doesn't squeeze a short one into a letter per line.
      */
     & :is(th, td) {
       min-width: min(7.5rem, 20cqi);
       overflow-wrap: anywhere;
+    }
+
+    /* Columns 1.25rem apart rather than Starlight's 2rem, the table's outer edges still flush with the text around it. */
+    & :is(th, td):not(:first-child) {
+      padding-inline-start: 0.625rem;
+    }
+
+    & :is(th, td):not(:last-child) {
+      padding-inline-end: 0.625rem;
+    }
+  }
+}
+
+/*
+ * Where the column fits five columns' longest words and parts of code side by side, each column is at least as wide as
+ * its own, then gets a share of the spare width in proportion to how much more its text needs, so a column of `void`
+ * stays narrow and a column of identifiers wraps between their parts. Breaking anywhere, as above, lets the table give a
+ * column as little as one letter, and the floor that prevents it gives every column 7.5rem, however little it holds.
+ * e2e/screenshots/tables.ts checks that every table still fits the 45rem column.
+ */
+@container (width >= 40rem) {
+  .sl-markdown-content table:not(:where(.not-content *, .mermaid *, [data-jive-workflow-showcase] *)):not(:has(tr > :nth-child(6))) {
+    & :is(th, td) {
+      min-width: 0;
+    }
+
+    & :is(th, td),
+    & :is(th, td) code {
+      overflow-wrap: normal;
     }
   }
 }
