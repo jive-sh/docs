@@ -51,8 +51,9 @@ This documentation site, `docs.jive.sh`, is a `static-site-host.site` on `jive-c
   before any organization installed them
   ([jive-sh/workflow-platform#42](https://github.com/jive-sh/workflow-platform/issues/42)). Coordinating workers across laptops and cloud machines is moving into
   `@jive-sh/workflow-platform` and `jive-abstract-organization`. `@jive-sh/workflow-platform` 8.12.0 ships the first
-  part, a worker pool in the platform's own Convex component, but no organization mounts it and no worker registers
-  with it yet ([Where steps run](/workflows/#where-steps-run)).
+  part, a worker pool in the platform's own Convex component, and 8.13.0 adds the worker loop that registers with it.
+  The engine doesn't send its tasks to the pool, nothing starts that worker loop, and no organization mounts the pool
+  yet ([Where steps run](/workflows/#where-steps-run)).
 - **`agentic`**
   ([`jive-resource-provider-agentic`](https://github.com/jive-sh/jive-resource-provider-agentic/tree/4a365231bed1cf9bd8c4ba041e6e5b25b14dc3fb)
   `0.1.1`) defines one resource type, `generative-inference`: a model subscription with the ID `<subscription>`.
