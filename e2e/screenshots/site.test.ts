@@ -83,7 +83,8 @@ describe("builtRoute", () => {
 
   test("is served from the file routeFile names, for every HTML file of the build", () => {
     const pages = BUILT_FILES.filter((file) => file.endsWith(".html"));
-    expect(builtRoutes(pages).map((route) => routeFile(route.path)).sort()).toEqual([...pages].sort());
+    const mapped = builtRoutes(pages).map((route) => routeFile(route.path));
+    expect(mapped.sort()).toEqual([...pages].sort());
     expect(routeFile("/guides/setup.html")).toBe("guides/setup.html");
   });
 

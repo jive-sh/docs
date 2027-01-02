@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { Result } from "effect";
+import { Array as Arr, Result } from "effect";
 import { EXAMPLE_WORKFLOWS } from "../../src/data/exampleWorkflows";
 import { BUILT_PAGES, ROUTES } from "./fixtures";
 import { inputFingerprint, sha256, type CaptureInputs } from "./fingerprint";
@@ -24,7 +24,8 @@ const fingerprints = (inputs: CaptureInputs): ReadonlyArray<string> => slots.map
 const changedBy = (inputs: CaptureInputs): ReadonlyArray<string> => {
   const before = fingerprints(INPUTS);
   const after = fingerprints(inputs);
-  return slots.flatMap(({ key }, index) => (before[index] === after[index] ? [] : [`${key.screenId}/${key.stateId}/${key.targetId}`]));
+  const paired = Arr.zip(before, after);
+  return Arr.zip(slots, paired).flatMap(([{ key }, [left, right]]) => (left === right ? [] : [`${key.screenId}/${key.stateId}/${key.targetId}`]));
 };
 
 const withFile = (path: string, content: string): CaptureInputs => ({

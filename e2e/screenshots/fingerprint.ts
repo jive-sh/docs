@@ -19,8 +19,11 @@ export interface CaptureInputs {
 }
 
 /** One line per file, in path order, so the digest follows the files and never the order they were listed in. */
-const digestOf = (files: ReadonlyArray<readonly [string, string]>): string =>
-  sha256([...files].sort(([left], [right]) => left.localeCompare(right)).map(([path, hash]) => `${path}\t${hash}\n`).join(""));
+const digestOf = (files: ReadonlyArray<readonly [string, string]>): string => {
+  const sorted = [...files].sort(([left], [right]) => left.localeCompare(right));
+  const lines = sorted.map(([path, hash]) => `${path}\t${hash}\n`);
+  return sha256(lines.join(""));
+};
 
 const showsSearch = (shot: Shot): boolean =>
   shot.state._tag === "SearchOpen" || shot.state._tag === "SearchResults" || shot.state._tag === "SearchNoResults";

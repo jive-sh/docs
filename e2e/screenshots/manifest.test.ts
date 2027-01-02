@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { Option, Schema } from "effect";
-import { ManifestJson, SCHEMA_VERSION, type Manifest, type RecordedEntry, type UnavailableEntry } from "./manifest";
+import { Manifest, ManifestJson, RecordedEntry, SCHEMA_VERSION, type UnavailableEntry } from "./manifest";
 
 const COMMIT = "1562d4428ca9d806dad1fa76e227d1c036a2046d";
 const EARLIER = "79ed7884e2812efe8b062f3a37529c2888f484e3";
@@ -80,8 +80,9 @@ const SHARED_ENTRY_FIELDS = [
 ];
 
 const encode = (manifest: Manifest): string => Schema.encodeSync(ManifestJson)(manifest);
+const encodeObject = (manifest: Manifest) => Schema.encodeSync(Manifest)(manifest);
 const decode = (text: string): Manifest => Schema.decodeUnknownSync(ManifestJson)(text, { onExcessProperty: "error" });
-const withCapture = (entry: object): string => JSON.stringify({ ...JSON.parse(encode(MANIFEST)), captures: [entry] });
+const withCapture = (entry: object): string => JSON.stringify({ ...encodeObject(MANIFEST), captures: [entry] });
 
 describe("ManifestJson", () => {
   test("reads back the manifest it writes, with captured, reused and unavailable entries and a confirmed removal", () => {
@@ -89,22 +90,25 @@ describe("ManifestJson", () => {
   });
 
   test("writes only fields the shared reader accepts, and leaves out an artifact a first capture does not know yet", () => {
-    const json = JSON.parse(encode(MANIFEST));
+    const json = encodeObject(MANIFEST);
     expect(Object.keys(json).every((field) => SHARED_MANIFEST_FIELDS.includes(field))).toBe(true);
     expect(Object.keys(json.run)).toEqual(SHARED_RUN_FIELDS);
     for (const entry of json.captures) expect(Object.keys(entry).every((field) => SHARED_ENTRY_FIELDS.includes(field))).toBe(true);
-    const [captured, reused] = json.captures;
-    expect(Object.keys(captured)).not.toContain("captureArtifactId");
-    expect(reused.captureArtifactId).toBe("18397953971");
+    expect(json.captures.map((entry) => Object.keys(entry).includes("captureArtifactId"))).toEqual([false, true, false]);
+    expect(json.captures.map((entry) => (entry.status === "reused" ? Option.fromUndefinedOr(entry.captureArtifactId) : Option.none()))).toEqual([
+      Option.none(),
+      Option.some("18397953971"),
+      Option.none(),
+    ]);
     expect(json.schemaVersion).toBe(1);
   });
 
   test("refuses a commit that is not a full SHA", () => {
-    expect(() => decode(JSON.stringify({ ...JSON.parse(encode(MANIFEST)), commit: "1562d44" }))).toThrow();
+    expect(() => decode(JSON.stringify({ ...encodeObject(MANIFEST), commit: "1562d44" }))).toThrow();
   });
 
   test("refuses a run without the attempt that produced it", () => {
-    const json = JSON.parse(encode(MANIFEST));
+    const json = encodeObject(MANIFEST);
     expect(() => decode(JSON.stringify({ ...json, run: { id: json.run.id, url: json.run.url } }))).toThrow();
     expect(() => decode(JSON.stringify({ ...json, run: { ...json.run, attempt: 0 } }))).toThrow();
   });
@@ -114,12 +118,12 @@ describe("ManifestJson", () => {
   });
 
   test("refuses a picture outside the snapshot", () => {
-    const captured = JSON.parse(encode(MANIFEST)).captures[0];
+    const captured = Schema.encodeSync(RecordedEntry)(CAPTURED);
     expect(() => decode(withCapture({ ...captured, file: "../introduction--page--phone.png" }))).toThrow();
     expect(() => decode(withCapture({ ...captured, file: "/introduction--page--phone.png" }))).toThrow();
   });
 
   test("refuses a field the shared format does not define", () => {
-    expect(() => decode(JSON.stringify({ ...JSON.parse(encode(MANIFEST)), failures: [] }))).toThrow();
+    expect(() => decode(JSON.stringify({ ...encodeObject(MANIFEST), failures: [] }))).toThrow();
   });
 });

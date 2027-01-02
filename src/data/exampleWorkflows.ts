@@ -3,13 +3,11 @@ import type {
   ActivityMeasurements,
   ActivityModel,
   ActivityRuntime,
-  ActivityStats,
   ActivityTask,
-  ActivityUsageStats,
   ActivityWindow,
   ActivityWorkflow,
 } from "@jive-sh/workflow-platform";
-import { Option, Record } from "effect";
+import { Option, Record, Schema } from "effect";
 
 const jev = { icon: "typesafe", name: "Jev", kind: "classification" } as const;
 
@@ -122,23 +120,61 @@ const acrossRuns = (median: number, share: number): Percentiles => {
   return { average: average * share, p50: share >= 0.5 ? p50 : 0, p90: share >= 0.1 ? p90 : 0, p99: share >= 0.01 ? p99 : 0 };
 };
 
-const statsOf = (count: number, percentiles: Percentiles): ActivityStats => ({ total: percentiles.average * count, ...percentiles });
+const WireStats = Schema.Struct({
+  total: Schema.Number,
+  average: Schema.Number,
+  p50: Schema.Number,
+  p90: Schema.Number,
+  p99: Schema.Number,
+});
+type SampledStats = typeof WireStats.Type;
+
+const WireDollarUsage = Schema.Struct({
+  provider: Schema.String,
+  model: Schema.String,
+  unit: Schema.Literal("usd"),
+  stats: WireStats,
+});
+
+const WireQuotaUsage = Schema.Struct({
+  provider: Schema.String,
+  model: Schema.String,
+  unit: Schema.Literal("percent"),
+  subscription: Schema.String,
+  window: Schema.String,
+  stats: WireStats,
+});
+
+const WireUsage = Schema.Union([WireDollarUsage, WireQuotaUsage]);
+type SampledUsage = typeof WireUsage.Type;
+
+/** A snapshot window as `@jive-sh/workflow-platform` reads it, encoding absent measurements as null at the wire boundary. */
+const WireWindow = Schema.Struct({
+  count: Schema.Number,
+  completed: Schema.Number,
+  finishedThrough: Schema.OptionFromOptionalKey(Schema.Number),
+  time: Schema.OptionFromNullOr(WireStats),
+  wait: Schema.OptionFromNullOr(WireStats),
+  cpu: Schema.OptionFromNullOr(WireStats),
+  usage: Schema.OptionFromNullOr(Schema.Array(WireUsage)),
+});
+
+const encodeWindow = (input: typeof WireWindow.Type): ActivityWindow => Schema.encodeSync(WireWindow)(input);
+
+const statsOf = (count: number, percentiles: Percentiles): SampledStats => ({ total: percentiles.average * count, ...percentiles });
 
 /** Statistics of a window's samples; none for a window with none, as the platform's own summary reports it. */
-const sampledStats = (count: number, percentiles: Percentiles): Option.Option<ActivityStats> =>
+const sampledStats = (count: number, percentiles: Percentiles): Option.Option<SampledStats> =>
   count > 0 ? Option.some(statsOf(count, percentiles)) : Option.none();
 
-const usageStats = (usage: UsageSample, stats: ActivityStats): ActivityUsageStats =>
+const usageStats = (usage: UsageSample, stats: SampledStats): SampledUsage =>
   usage.unit === "usd"
     ? { provider: usage.provider, model: usage.model, unit: "usd", stats }
     : { provider: usage.provider, model: usage.model, unit: "percent", subscription: usage.subscription, window: usage.window, stats };
 
 /** A window's charges; none where nothing was charged, as the platform's own summary reports it. */
-const sampledUsage = (count: number, rows: ReadonlyArray<ActivityUsageStats>): Option.Option<ReadonlyArray<ActivityUsageStats>> =>
+const sampledUsage = (count: number, rows: ReadonlyArray<SampledUsage>): Option.Option<ReadonlyArray<SampledUsage>> =>
   count > 0 && rows.length > 0 ? Option.some(rows) : Option.none();
-
-/** A figure as a snapshot sends it, where a figure that isn't known is null. */
-const sent = Option.getOrNull;
 
 const inWindows = (window: (hours: ActivityHours) => ActivityWindow): ActivityMeasurements["windows"] => ({
   1: window(1),
@@ -158,6 +194,7 @@ export const sampleRuntime = (sample: RuntimeSample, asOf: number): ActivityRunt
   const steps = Object.entries(sample.steps);
   const lines = Object.entries(sample.edges);
   const ends = Object.entries(sample.ends);
+  const priorEnds = ends.slice(0, -1);
 
   const choiceAt = ({ icon, name, connector, maybeSubscription }: ChoiceSample): ActivityModel =>
     Option.match(maybeSubscription, {
@@ -176,15 +213,16 @@ export const sampleRuntime = (sample: RuntimeSample, asOf: number): ActivityRunt
     queued: [],
     windows: inWindows((hours) => {
       const count = through(hours, step.share);
-      return {
+      const usageRows = step.usage.map((row) => usageStats(row, statsOf(count, skewed(row.median))));
+      return encodeWindow({
         count,
         completed: count,
-        finishedThrough: count,
-        time: sent(sampledStats(count, skewed(step.medianMs))),
-        wait: sent(Option.none()),
-        cpu: sent(sampledStats(count, skewed(step.cpuMs))),
-        usage: sent(sampledUsage(count, step.usage.map((row) => usageStats(row, statsOf(count, skewed(row.median)))))),
-      };
+        finishedThrough: Option.some(count),
+        time: sampledStats(count, skewed(step.medianMs)),
+        wait: Option.none(),
+        cpu: sampledStats(count, skewed(step.cpuMs)),
+        usage: sampledUsage(count, usageRows),
+      });
     }),
   });
 
@@ -193,26 +231,34 @@ export const sampleRuntime = (sample: RuntimeSample, asOf: number): ActivityRunt
     queued: line.queued.map(taskAt),
     windows: inWindows((hours) => {
       const count = through(hours, line.share);
-      return {
+      return encodeWindow({
         count,
         completed: count,
-        finishedThrough: count,
-        time: sent(Option.none()),
-        wait: sent(sampledStats(count, skewed(line.waitMs))),
-        cpu: sent(Option.none()),
-        usage: sent(Option.none()),
-      };
+        finishedThrough: Option.some(count),
+        time: Option.none(),
+        wait: sampledStats(count, skewed(line.waitMs)),
+        cpu: Option.none(),
+        usage: Option.none(),
+      });
     }),
   });
 
   /** The runs the other ends leave, so the ends add up to every run that finished. */
-  const remainder = (hours: ActivityHours): number => sample.finished[hours] - ends.slice(0, -1).reduce((sum, [, share]) => sum + through(hours, share), 0);
+  const remainder = (hours: ActivityHours): number => sample.finished[hours] - priorEnds.reduce((sum, [, share]) => sum + through(hours, share), 0);
   const endAt = (share: number, index: number): ActivityMeasurements => ({
     running: [],
     queued: [],
     windows: inWindows((hours) => {
       const count = index < ends.length - 1 ? through(hours, share) : remainder(hours);
-      return { count, completed: count, time: sent(Option.none()), wait: sent(Option.none()), cpu: sent(Option.none()), usage: sent(Option.none()) };
+      return encodeWindow({
+        count,
+        completed: count,
+        finishedThrough: Option.none(),
+        time: Option.none(),
+        wait: Option.none(),
+        cpu: Option.none(),
+        usage: Option.none(),
+      });
     }),
   });
 
@@ -221,14 +267,15 @@ export const sampleRuntime = (sample: RuntimeSample, asOf: number): ActivityRunt
     const usage = steps.flatMap(([, step]) =>
       through(hours, step.share) > 0 ? step.usage.map((row) => usageStats(row, statsOf(finished, acrossRuns(row.median, step.share)))) : [],
     );
-    return {
+    return encodeWindow({
       count: finished,
       completed: finished,
-      time: sent(sampledStats(finished, sample.workflow.time)),
-      wait: sent(sampledStats(finished, sample.workflow.wait)),
-      cpu: sent(sampledStats(finished, sample.workflow.cpu)),
-      usage: sent(sampledUsage(finished, usage)),
-    };
+      finishedThrough: Option.none(),
+      time: sampledStats(finished, sample.workflow.time),
+      wait: sampledStats(finished, sample.workflow.wait),
+      cpu: sampledStats(finished, sample.workflow.cpu),
+      usage: sampledUsage(finished, usage),
+    });
   };
 
   return {
