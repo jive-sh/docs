@@ -1,5 +1,6 @@
 import { Effect, Option, type Scope } from "effect";
 import { chromium, type Browser, type BrowserContextOptions, type Locator, type Page } from "playwright";
+import { occlusions, type Box, type Layering, type Pinned } from "./occlusion";
 import { State, type Example, type Shot, type ShowcaseInteraction, type Viewport } from "./plan";
 import { navigationPath, pageProblems, type SidebarLink } from "./site";
 
@@ -121,6 +122,22 @@ const diagramReach = (canvas: Element): DiagramReach => {
   const frame = canvas.getBoundingClientRect();
   const parts = Array.from(canvas.querySelectorAll(".flow > :not(svg)"), (part) => part.getBoundingClientRect().bottom);
   return { canvasTop: frame.top, canvasBottom: frame.bottom, lowestBottom: Math.max(...parts), parts: parts.length };
+};
+
+/** In the page: where the element is drawn, and each shown element outside it that is pinned to the window. */
+const measureLayering = (target: Element): Layering => {
+  const boxOf = (element: Element): Box => {
+    const { top, bottom, left, right } = element.getBoundingClientRect();
+    return { top, bottom, left, right };
+  };
+  const pinned = Array.from(document.querySelectorAll("body *"), (element): ReadonlyArray<Pinned> => {
+    const { position, visibility } = getComputedStyle(element);
+    const pins = position === "fixed" || position === "sticky";
+    if (!pins || visibility !== "visible" || target.contains(element) || element.contains(target)) return [];
+    const name = [element.localName, ...Array.from(element.classList, (part) => `.${part}`)].join("");
+    return [{ name, position, box: boxOf(element) }];
+  });
+  return { target: boxOf(target), pinned: pinned.flat() };
 };
 
 /** Waits until the page shows all it will: every image loaded, every font ready, every Mermaid diagram drawn. */
@@ -370,11 +387,38 @@ const showState = (input: { readonly page: Page; readonly origin: string; readon
   });
 };
 
+const PICTURE_OPTIONS = { animations: "disabled", caret: "hide" } as const;
+
+/** Fails with each element pinned to the window that is drawn over the element `selector` names at the page's current scroll. */
+const checkUncovered = Effect.fn(function* (page: Page, selector: string): Effect.fn.Return<void, string> {
+  const layering = yield* playwright(`Cannot measure what is drawn over ${selector}`, () => page.locator(selector).evaluate(measureLayering));
+  const problems = occlusions({ selector, layering });
+  if (problems.length > 0) return yield* Effect.fail(problems.join("; "));
+});
+
+/**
+ * Takes the picture of the element `selector` names with its top at the top of the window's scrollport, which
+ * Starlight's `scroll-padding-top` keeps below the header it pins over the page. A picture taller than the window is
+ * drawn beyond it with each pinned element where the window is scrolled to, and Playwright does not scroll an element
+ * that already fills the window, so an interaction that left the page scrolled into the showcase drew the header across
+ * its picture (jive-sh/docs#36). It checks nothing pinned is over the element before the picture, and again after it at
+ * the scroll the picture was taken at, since Playwright first scrolls an element it takes a picture of into view when it
+ * is not.
+ */
+const elementPicture = Effect.fn(function* (page: Page, selector: string, doing: string): Effect.fn.Return<Uint8Array, string> {
+  const element = page.locator(selector);
+  yield* playwright(`Cannot scroll to ${selector}`, () => element.evaluate((node) => node.scrollIntoView({ block: "start", inline: "nearest" })));
+  yield* playwright(`${selector} did not finish drawing`, () => page.evaluate(nextFrames));
+  yield* checkUncovered(page, selector);
+  const bytes = yield* playwright(doing, () => element.screenshot(PICTURE_OPTIONS));
+  yield* Effect.mapError(checkUncovered(page, selector), (problem) => `At the scroll the picture was taken at, ${problem}`);
+  return bytes;
+});
+
 const takePicture = (page: Page, shot: Shot): Effect.Effect<Uint8Array, string> => {
-  const options = { animations: "disabled", caret: "hide" } as const;
   const doing = `Cannot take the screenshot ${shot.file}`;
-  if (shot.extent === "element") return playwright(doing, () => page.locator(SHOWCASE).screenshot(options));
-  return playwright(doing, () => page.screenshot({ ...options, fullPage: shot.extent === "fullPage" }));
+  if (shot.extent === "element") return elementPicture(page, SHOWCASE, doing);
+  return playwright(doing, () => page.screenshot({ ...PICTURE_OPTIONS, fullPage: shot.extent === "fullPage" }));
 };
 
 /** A screenshot as the browser took it, and the route and window the browser had when it took it. */
