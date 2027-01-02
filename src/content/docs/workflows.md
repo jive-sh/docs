@@ -16,8 +16,10 @@ built, the part says "not built") or **Direction** (where Alex has said Jive is 
 **Decided** (Alex, 2026-11-19: "workflows all the way down"; 2026-11-27: "a workflow is a workflow. there's no "type"
 of workflow"). **Built** in `@jive-sh/workflow-platform` since 1.0.0.
 This page's examples and links describe [7.1.0](https://github.com/jive-sh/workflow-platform/blob/d25de97b17a6267e045c4ee6a4990b50880cac02/README.md#L1-L6).
-Newer majors are published: [8.11.0](https://github.com/jive-sh/workflow-platform/actions/runs/53250894659), the latest,
-shipped on 2027-01-02. The [workflow compiler](https://www.npmjs.com/package/jive-abstract-agentic-workflow/v/0.16.1) still declares
+Newer majors are published: [8.12.0](https://github.com/jive-sh/workflow-platform/actions/runs/53254478478), the latest,
+shipped on 2027-01-02
+([jive-sh/workflow-platform#114](https://github.com/jive-sh/workflow-platform/pull/114),
+[`58588d5`](https://github.com/jive-sh/workflow-platform/commit/58588d5271dcbe073270754a2eb4df89cb0471e5)). The [workflow compiler](https://www.npmjs.com/package/jive-abstract-agentic-workflow/v/0.16.1) still declares
 `@jive-sh/workflow-platform` `^5.0.0` as its peer, and which versions it will support is
 [not decided](https://github.com/jive-sh/jive-abstract-agentic-workflow/issues/10). Check that issue before upgrading.
 
@@ -186,7 +188,7 @@ A worker is one of two kinds:
   [Upgrading to 7.0](https://github.com/jive-sh/workflow-platform/blob/d25de97b17a6267e045c4ee6a4990b50880cac02/README.md#L35-L52)).
   `jive-agentic-workflow-compute-check` proves that path end to end for an organization.
 
-**Decided, not built** (2027-01-02, recorded in
+**Decided** (2027-01-02, recorded in
 [jive-sh/workflow-platform#42](https://github.com/jive-sh/workflow-platform/issues/42)). Alex retired the workpool
 resource provider
 ([`jive-resource-provider-workpool`](https://github.com/jive-sh/jive-resource-provider-workpool/tree/8b42bb29d3245f1e5e3e752cd79e1d27f277a414))
@@ -196,11 +198,52 @@ No organization had installed either. Coordinating a mixed fleet of laptops and 
 organization's own workflow runtime, `@jive-sh/workflow-platform` with `jive-abstract-organization`. It will be the only
 queue of tasks, and it will assign each task to an eligible online machine. Each machine will register itself, renew
 its registration with a slow heartbeat, and watch a live query of the tasks assigned to it. If a machine doesn't claim
-a task in time, the task goes to another machine. The first part is being built on the unmerged
-[`verify/first-party-pool`](https://github.com/jive-sh/workflow-platform/commit/0c39eeeeb1e9ab51fa9b6f3d460668cb34f077e8)
-branch. No release includes it yet: 8.11.0 still turns a step's repository affinity into the `<repo>#<branch>` key that
-a workpool was to match against the machines holding that branch warm
-([README](https://github.com/jive-sh/workflow-platform/blob/07661bbee936aa45692e7887821388a351b510ab/README.md#L1432-L1434)).
+a task in time, the task goes to another machine.
+
+**Built** in 8.12.0, the first part of jive-sh/workflow-platform#42
+([jive-sh/workflow-platform#114](https://github.com/jive-sh/workflow-platform/pull/114),
+[README](https://github.com/jive-sh/workflow-platform/blob/58588d5271dcbe073270754a2eb4df89cb0471e5/README.md#L1754-L1784)):
+
+- **A worker pool** in the platform's Convex component
+  ([`component/workerPool.ts`](https://github.com/jive-sh/workflow-platform/blob/58588d5271dcbe073270754a2eb4df89cb0471e5/component/workerPool.ts)).
+  A machine joins a runner group with `register`, renews itself with a `heartbeat` that writes only its own row, stops
+  taking new tasks with `drain`, and leaves with `unregister`. It watches the tasks assigned to it through the
+  `assignedTasks` live query
+  ([`assignedTasks`](https://github.com/jive-sh/workflow-platform/blob/58588d5271dcbe073270754a2eb4df89cb0471e5/component/workerPool.ts#L732-L736)).
+  By default a machine heartbeats every 60 seconds and is marked offline 180 seconds after its last one, and a machine
+  holding a task's affinity key warm goes first unless the task has waited 60 seconds
+  ([defaults](https://github.com/jive-sh/workflow-platform/blob/58588d5271dcbe073270754a2eb4df89cb0471e5/src/worker-pool/validators.ts#L4-L23)).
+  A task a machine doesn't claim within 20 seconds goes to the next eligible machine
+  ([`expireClaim`](https://github.com/jive-sh/workflow-platform/blob/58588d5271dcbe073270754a2eb4df89cb0471e5/component/workerPool.ts#L977-L992)).
+- **`workerPoolFunctions`**, the functions an organization gives its machines to reach the pool. It takes each
+  machine's identity from its organization session or its launch-bound session, never from the call's arguments
+  ([`src/worker-pool/functions.ts`](https://github.com/jive-sh/workflow-platform/blob/58588d5271dcbe073270754a2eb4df89cb0471e5/src/worker-pool/functions.ts#L61-L70)).
+- **Runner groups**
+  ([`src/runner-groups.ts`](https://github.com/jive-sh/workflow-platform/blob/58588d5271dcbe073270754a2eb4df89cb0471e5/src/runner-groups.ts#L136-L249)).
+  `defineRunnerGroup` declares a group of machines on a compute connector, pinned to a literal container image.
+  `bindRunnerGroup` and `bindWorkflowRunnerGroups` bind groups to a workflow's steps, and binding a group whose image
+  differs from its step's fails to type-check. The file imports nothing, so type-checking an organization's
+  `src/index.ts` never pulls in step code.
+
+**Decided, not built:** the rest of
+[jive-sh/workflow-platform#42](https://github.com/jive-sh/workflow-platform/issues/42).
+
+- **Nothing sends the engine's tasks to the pool.** In 8.12.0 only the internal `enqueueTask` that
+  `workerPoolFunctions` exposes puts a task in the pool
+  ([`enqueueTask`](https://github.com/jive-sh/workflow-platform/blob/58588d5271dcbe073270754a2eb4df89cb0471e5/src/worker-pool/functions.ts#L223-L227)).
+  The engine, `take` and the worker loop don't call it. Workers still take tasks as described above, and a step's
+  repository affinity is still only the `<repo>#<branch>` key that a pool can match against the machines holding that
+  branch warm
+  ([README](https://github.com/jive-sh/workflow-platform/blob/58588d5271dcbe073270754a2eb4df89cb0471e5/README.md#L1432-L1434)).
+- **No organization mounts the pool.** `jive-abstract-organization` still declares `@jive-sh/workflow-platform`
+  `^7.3.0` as its peer
+  ([package.json](https://github.com/jive-sh/jive-abstract-organization/blob/37c426f1c8844258351a92e399371081311b0819/package.json#L8-L9)),
+  and jive-sh's own organization declares no runner groups and still pins `@jive-sh/workflow-platform` `6.13.1`
+  ([jive-sh/organization](https://github.com/jive-sh/organization/blob/50e4657c4066cd694b55ee2df76c05cc4a02687e/package.json#L11)).
+- **No worker registers with the pool or watches `assignedTasks`.** That worker client, together with step builders
+  that keep a machine's literal image type, is being built on the unmerged
+  [`verify/first-party-pool-dispatch`](https://github.com/jive-sh/workflow-platform/commit/29b867a6dcdba7c41af07ba451faae3acc3f181b)
+  branch. The `jive` command that connects laptops and cloud machines to the pool comes after it.
 
 ## Seeing a workflow
 
