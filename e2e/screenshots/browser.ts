@@ -3,6 +3,7 @@ import { chromium, type Browser, type BrowserContextOptions, type Locator, type 
 import { occlusions, type Box, type Layering, type Pinned } from "./occlusion";
 import { State, type Example, type Shot, type ShowcaseInteraction, type Viewport } from "./plan";
 import { navigationPath, pageProblems, type SidebarLink } from "./site";
+import { tableProblems, type Drawn, type DrawnCell, type TableLayout } from "./tables";
 
 /** Runs one Playwright call; its rejection becomes this program's failure, saying what was being done. */
 const playwright = <A>(doing: string, run: () => Promise<A>): Effect.Effect<A, string> =>
@@ -20,6 +21,9 @@ const SHOWCASE = "[data-jive-workflow-showcase]";
 /** Starlight's theme select: the native select inside its `starlight-theme-select` element, offering dark, light and auto. */
 const THEME_SELECT = "starlight-theme-select select";
 const MENU_BUTTON = "button[popovertarget='starlight__sidebar']";
+const CONTENT_COLUMN = ".sl-markdown-content";
+/** The tables of the content column that src/styles/custom.css lays out: every Markdown table, and none a component draws. */
+const MARKDOWN_TABLES = "table:not(:where(.not-content *, .mermaid *, [data-jive-workflow-showcase] *))";
 
 /**
  * What `@jive-sh/workflow-platform` draws in place of a diagram or its counts when it has nothing to show. The showcase
@@ -140,6 +144,41 @@ const measureLayering = (target: Element): Layering => {
   return { target: boxOf(target), pinned: pinned.flat() };
 };
 
+/**
+ * In the page: how each Markdown table `selector` finds in each content column is drawn, against that column. A cell not
+ * drawn, or inside an element clipped to nothing to hide it from sight but not from screen readers, as a phone's header
+ * row is, is left out.
+ */
+const measureTables = (columns: ReadonlyArray<Element>, selector: string): ReadonlyArray<TableLayout> =>
+  columns.flatMap((content) => {
+    const { left, right } = content.getBoundingClientRect();
+    const drawn = (box: Element): Drawn => {
+      const edges = box.getBoundingClientRect();
+      return { left: edges.left, right: edges.right, contentWidth: box.scrollWidth, shownWidth: box.clientWidth };
+    };
+    return Array.from(content.querySelectorAll(selector), (table): TableLayout => {
+      const hidden = Array.from(table.querySelectorAll("*")).filter((part) => {
+        const style = getComputedStyle(part);
+        return style.getPropertyValue("clip-path") === "inset(50%)" || style.getPropertyValue("clip") === "rect(0px, 0px, 0px, 0px)";
+      });
+      const rows = Array.from(table.querySelectorAll(":scope > thead > tr, :scope > tbody > tr"));
+      const cells = rows.flatMap((row, index) => {
+        const inRow = Array.from(row.querySelectorAll(":scope > th, :scope > td"));
+        return inRow.flatMap((cell, column): ReadonlyArray<DrawnCell> => {
+          const shown = cell.getClientRects().length > 0 && !hidden.some((part) => part.contains(cell));
+          return shown ? [{ ...drawn(cell), row: index, column }] : [];
+        });
+      });
+      return {
+        headers: Array.from(table.querySelectorAll<HTMLElement>(":scope > thead > tr > th"), (header) => header.innerText.trim()),
+        column: { left, right },
+        table: drawn(table),
+        cells,
+        unlabeledCells: table.querySelectorAll(":scope > tbody > tr > td:not([data-label])").length,
+      };
+    });
+  });
+
 /** Waits until the page shows all it will: every image loaded, every font ready, every Mermaid diagram drawn. */
 const settle = Effect.fn(function* (page: Page, path: string): Effect.fn.Return<void, string> {
   const broken = yield* playwright(`Cannot load the images of ${path}`, () => page.evaluate(loadImages));
@@ -155,10 +194,19 @@ const visit = Effect.fn(function* (page: Page, path: string): Effect.fn.Return<v
   yield* settle(page, path);
 });
 
+/** Fails with each Markdown table of `path` that is wider than the content column or than it shows, or has cells with no label. */
+const checkTables = Effect.fn(function* (page: Page, path: string): Effect.fn.Return<void, string> {
+  const measure = () => page.locator(CONTENT_COLUMN).evaluateAll(measureTables, MARKDOWN_TABLES);
+  const tables = yield* playwright(`Cannot measure the tables of ${path}`, measure);
+  const problems = tableProblems({ path, tables });
+  if (problems.length > 0) return yield* Effect.fail(problems.join("; "));
+});
+
 const checkPage = Effect.fn(function* (page: Page, origin: string, path: string): Effect.fn.Return<void, string> {
   const summary = yield* playwright(`Cannot read ${path}`, () => page.evaluate(summarize));
   const problems = pageProblems({ path, origin, heading: summary.heading, links: summary.links });
   if (problems.length > 0) return yield* Effect.fail(problems.join("; "));
+  yield* checkTables(page, path);
 });
 
 const openSearch = Effect.fn(function* (page: Page): Effect.fn.Return<void, string> {

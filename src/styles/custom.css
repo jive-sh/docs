@@ -1,0 +1,129 @@
+/*
+ * Markdown tables fit the content column at every width.
+ *
+ * Starlight draws a table as a block that scrolls sideways when it is wider than the column, so a reader, and a
+ * screenshot, sees its right-hand columns cut off at the column's edge. Here each row of a table is a card that names
+ * every value with its column's header, read from the `data-label` that src/markdown/table-labels.ts writes on each cell
+ * at build time. Where the column is at least 30rem wide, a table of five columns or fewer is a grid again, as wide as
+ * the column, with its text wrapped to fit. A table of six or more columns stays as cards at every width Starlight's
+ * 45rem column allows, since six columns of identifiers don't fit legibly across it.
+ * e2e/screenshots/tables.ts fails the screenshot run when a table is wider than the column or a cell has no label.
+ *
+ * Each card rule matches through :where(), so it weighs no more than the table's own selector, and the grid below,
+ * which weighs more, always undoes every one of them.
+ */
+
+/* Lets the tables below lay out by the width of the column they are in, not of the window. */
+.sl-markdown-content {
+  container-type: inline-size;
+}
+
+/* Every Markdown table Starlight styles; tables a component or diagram draws keep their own layout. */
+.sl-markdown-content table:not(:where(.not-content *, .mermaid *, [data-jive-workflow-showcase] *)) {
+  display: block;
+
+  /* Each card names its values, so the header row is hidden from sight but still read aloud, as Starlight's sr-only does. */
+  & :where(thead) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  & :where(tbody, tr, td) {
+    display: block;
+  }
+
+  & :where(tr) {
+    padding-inline: 0.875rem;
+    border: 1px solid var(--sl-color-gray-5);
+    border-radius: 0.5rem;
+  }
+
+  & :where(tr + tr) {
+    margin-block-start: 0.75rem;
+  }
+
+  & :where(td) {
+    min-width: 0;
+    padding: 0.625rem 0;
+    border-bottom: 0;
+    text-align: start;
+    overflow-wrap: anywhere;
+  }
+
+  & :where(td + td) {
+    border-top: 1px solid var(--sl-color-hairline);
+  }
+
+  & :where(td)::before {
+    content: attr(data-label);
+    display: block;
+    margin-block-end: 0.125rem;
+    color: var(--sl-color-gray-3);
+    font-size: var(--sl-text-xs);
+    font-weight: 600;
+  }
+
+  & :where(td[data-label=""])::before {
+    content: none;
+  }
+
+  /* An empty cell has nothing to show under its label. */
+  & :where(td[data-empty]) {
+    display: none;
+  }
+
+  /*
+   * A row whose first cell is empty belongs to the row above: its card joins that one across a dashed line, and repeats
+   * that row's first value, so a reader who scrolled to it still sees what it is about.
+   */
+  & :where(td[data-continues])::after {
+    content: attr(data-continues);
+    color: var(--sl-color-gray-2);
+  }
+
+  & :where(tr:has(+ tr > td[data-continues])) {
+    border-bottom: 0;
+    border-end-start-radius: 0;
+    border-end-end-radius: 0;
+  }
+
+  & :where(tr:has(> td[data-continues])) {
+    margin-block-start: 0;
+    border-top-style: dashed;
+    border-start-start-radius: 0;
+    border-start-end-radius: 0;
+  }
+
+  & :where(th, td) code {
+    overflow-wrap: anywhere;
+  }
+}
+
+@container (width >= 30rem) {
+  .sl-markdown-content table:not(:where(.not-content *, .mermaid *, [data-jive-workflow-showcase] *)):not(:has(tr > :nth-child(6))) {
+    display: table;
+    width: 100%;
+    border-collapse: collapse;
+
+    /* Back to Starlight's own table styles, undoing the cards above. */
+    & :is(thead, tbody, tr, td),
+    & td::before,
+    & td::after {
+      all: revert-layer;
+    }
+
+    /*
+     * Wraps anywhere rather than growing the table past the column, and keeps every column at least 7.5rem or a fifth of
+     * the column's width, so a long identifier in one column doesn't squeeze a short one into a letter per line.
+     */
+    & :is(th, td) {
+      min-width: min(7.5rem, 20cqi);
+      overflow-wrap: anywhere;
+    }
+  }
+}

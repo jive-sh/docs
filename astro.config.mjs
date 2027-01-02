@@ -2,16 +2,19 @@
 import { defineConfig } from "astro/config";
 import starlight from "@astrojs/starlight";
 import mermaid from "astro-mermaid";
+import { tableLabels } from "./src/markdown/table-labels";
 
 export default defineConfig({
   site: "https://docs.jive.sh",
   integrations: [
     mermaid(),
+    tableLabels(),
     starlight({
       title: "Jive",
       logo: { light: "./src/assets/jive-mark-light.svg", dark: "./src/assets/jive-mark-dark.svg" },
       social: [{ icon: "github", label: "GitHub", href: "https://github.com/jive-sh" }],
       components: { Header: "./src/components/Header.astro" },
+      customCss: ["./src/styles/custom.css"],
       sidebar: [
         { label: "Start here", items: ["introduction"] },
         { label: "Organizations & Teams", slug: "organizations" },

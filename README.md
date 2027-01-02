@@ -31,7 +31,9 @@ It serves `dist/` locally and, with Playwright's Chromium, captures every HTML p
 none, and the light theme picked from the theme picker. On the phone it adds the open menu and the open table of
 contents. Each example of the home page's workflow showcase is captured as well. The capture fails, gating deployment,
 if a page of `src/content/docs/` or a sidebar entry of `astro.config.mjs` has no built page, if a content page is in no
-sidebar entry, or if a picture is missing, does not open as a PNG of the expected size, or shows the wrong content. The
+sidebar entry, if a picture is missing, does not open as a PNG of the expected size, or shows the wrong content, or if
+a page's Markdown table, or a cell of one, is wider than the content column or cuts off what it holds, or has a body
+cell without the `data-label` a phone's card shows as its column's header (`e2e/screenshots/tables.ts`). The
 pictures and `manifest.json` are written to `docs-screenshots/` (never into `dist/`, so Cloudflare Pages never serves
 them) and uploaded with the run's `build-output` artifact. The manifest gives each route, state and viewport its file,
 with the package version, the full commit SHA and the CI run.
