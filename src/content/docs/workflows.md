@@ -14,8 +14,13 @@ built, the part says "not built") or **Direction** (where Alex has said Jive is 
 ## One concept at every depth
 
 **Decided** (Alex, 2026-11-19: "workflows all the way down"; 2026-11-27: "a workflow is a workflow. there's no "type"
-of workflow"). **Built** in `@jive-sh/workflow-platform` since 1.0.0 (7.1.0 today,
-[README](https://github.com/jive-sh/workflow-platform/blob/d25de97b17a6267e045c4ee6a4990b50880cac02/README.md#L1-L6)).
+of workflow"). **Built** in `@jive-sh/workflow-platform` since 1.0.0.
+This page's examples and links describe [7.1.0](https://github.com/jive-sh/workflow-platform/blob/d25de97b17a6267e045c4ee6a4990b50880cac02/README.md#L1-L6).
+Newer majors are published: [8.10.0](https://github.com/jive-sh/workflow-platform/actions/runs/53247698095) shipped on
+2027-01-02. The [workflow compiler](https://www.npmjs.com/package/jive-abstract-agentic-workflow/v/0.16.1) still declares
+`@jive-sh/workflow-platform` `^5.0.0` as its peer, and which versions it will support is
+[not decided](https://github.com/jive-sh/jive-abstract-agentic-workflow/issues/10). Check that issue before upgrading.
+
 A workflow is steps, and a step is code, an agent or another workflow. The outermost workflow is an ordinary workflow
 too:
 
@@ -229,9 +234,9 @@ The Jive app's Workflows tab shows each installed workflow this way, read from t
 
 ## Workflow step telemetry
 
-**Built** ([`src/workflows/telemetry.ts`](https://github.com/jive-sh/workflow-platform/blob/d25de97b17a6267e045c4ee6a4990b50880cac02/src/workflows/telemetry.ts)
-in `@jive-sh/workflow-platform` `7.1.0`; [`app/workflows/telemetry.ts`](https://github.com/jive-sh/jive-abstract-organization/blob/188261152c2ea2ae2b2de5862baf652eb6cada65/app/workflows/telemetry.ts)
-on `jive-abstract-organization`'s `main`, `0.114.0`, which is not yet on npm).
+**Built** in the [workflow platform 7.1.0 source](https://github.com/jive-sh/workflow-platform/blob/d25de97b17a6267e045c4ee6a4990b50880cac02/src/workflows/telemetry.ts#L152)
+and the [organization abstraction 0.114.0 source](https://github.com/jive-sh/jive-abstract-organization/blob/188261152c2ea2ae2b2de5862baf652eb6cada65/app/workflows/telemetry.ts#L150),
+which is merged but not released (npm's newest `jive-abstract-organization` is 0.107.1).
 
 After workflow step lifecycle transitions commit, `@jive-sh/workflow-platform` constructs low-cardinality metric batches
 in namespace `workflows` (`buildStepTelemetryMetrics`), and the organization's emitter

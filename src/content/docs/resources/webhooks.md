@@ -15,12 +15,18 @@ Jive separates webhook reception from workflow logic so that:
 - organizations keep stable webhook endpoints even when their underlying Convex deployment changes; and
 - workflows subscribe only to generic resource-provider events, never to a specific connector or webhook format.
 
-**Status:** This architecture is **Decided** and is being rolled out across `@jive-sh/edge`,
-`jive-abstract-backend-cloudflare`, `jive-abstract-resource-provider`, `jive-abstract-connector`,
+**Status:** **Decided** (the three connection modes and the secret-free edge were recorded 2026-12-30 in
+[jive-sh/docs#7](https://github.com/jive-sh/docs/issues/7) and
+[jive-sh/jive-connector-github#8](https://github.com/jive-sh/jive-connector-github/issues/8)) and being rolled out across
+`@jive-sh/edge`, `jive-abstract-backend-cloudflare`, `jive-abstract-resource-provider`, `jive-abstract-connector`,
 `jive-abstract-organization`, and `@jive-sh/workflow-platform`. Existing connectors currently run OAuth, device sign-in,
-and resource operations on each organization's Convex server ([Connecting an account](/resources/connect/)); secret-free
-shared edge ingress, durable outbox delivery, and Alchemy-based Worker package indexing are being implemented alongside
-it.
+and resource operations on each organization's Convex server ([Connecting an account](/resources/connect/)). The edge's
+ingress and outbox code is [built in `@jive-sh/edge`](https://github.com/jive-sh/edge/blob/7811424e311b959ce796c37928c58c4966fc1783/src/lib/webhook-ingress.ts#L235-L315).
+
+**Open:** the later [Connector Gateway proposal](https://github.com/jive-sh/jive-abstract-connector/issues/31) (2027-01-01)
+would verify each provider signature in a private Worker before forwarding, while this page's design stores a delivery
+in the outbox first and leaves signature verification to the organization's connector. Which of the two comes first is
+not decided. This page describes the 2026-12-30 design.
 
 ## Connection modes and key custody
 
@@ -58,12 +64,11 @@ Jive operates a shared multi-tenant app so organizations can connect with one ap
 registration. Outside systems send every tenant's webhooks for that app to one shared URL at
 `https://webhook.api.jive.sh/<connector>`.
 
-By design, **`webhook.api.jive.sh` holds zero connector webhook secrets**. Rather than turning the shared edge router
-into a generic secret vault, the edge enforces declarative, non-secret `edgeVerify` anti-spam rules (provider IP
-allowlists, mTLS client certificates, or Ed25519 public keys), persists accepted raw deliveries to the durable D1
-`webhook_outbox`, returns `202 Accepted`, and forwards the raw headers and body to
-`https://<org-uuid>.org.jive.sh/connectors/<mount>/webhook`. The organization's own connector then verifies the
-provider's symmetric HMAC signature itself using its org-sealed secret.
+By design, **`webhook.api.jive.sh` holds zero connector webhook secrets**. The edge checks non-secret `edgeVerify`
+rules such as provider IP allowlists, mTLS client certificates or Ed25519 public keys. For a new delivery with a
+known route, it stores the request in the D1 `webhook_outbox` before acknowledging it. A verified request with an
+unknown route also receives `202 Accepted`, but the edge ignores it. See
+[delivery outcomes](#immutable-organization-addressing-and-durable-outbox-delivery).
 
 > **Open follow-up — Jive-owned `jive-app` secret custody:** A Jive-owned multi-tenant app (such as Jive's shared
 > GitHub App) has an app private key and a single shared webhook secret that cannot be placed inside customer
@@ -152,17 +157,27 @@ On `@jive-sh/edge`, the D1 `webhook_routes` table maps each tenant routing key t
 the `<org-uuid>.org.jive.sh` routing target updates; every installed webhook route and custom app URL continues to work
 without re-registering anything on the outside system.
 
-When a webhook arrives at `https://webhook.api.jive.sh/<connector>`, the edge enforces the body-size cap and non-secret
-`edgeVerify` spam gate, extracts `routingKey` and `deliveryId`, and writes the raw delivery to a durable D1
-`webhook_outbox` table **before** returning `202 Accepted` to the outside system. Persisting before acknowledging
-ensures that brief organization deploys or transient network failures never drop events or cause providers to disable
-the webhook endpoint.
+**HTTP `202 Accepted` can mean queued, duplicate or ignored.** For a delivery that passes the size and
+`edgeVerify` checks and needs no handshake response, the
+[edge handler](https://github.com/jive-sh/edge/blob/7811424e311b959ce796c37928c58c4966fc1783/src/lib/webhook-ingress.ts#L235-L315)
+looks up the routing key. Check the response body to distinguish these outcomes.
 
-A background delivery worker reads pending rows from `webhook_outbox` and forwards the raw provider headers and body
-untouched to `https://<org-uuid>.org.jive.sh/connectors/<mount>/webhook`. The organization's own connector then verifies
-the provider's symmetric HMAC signature itself (using its org-sealed secret) before normalizing the payload into typed
-`ResourceEvent` values. Failed deliveries retry with exponential backoff until the organization's connector acknowledges
-receipt or the retry window expires.
+| Outcome | HTTP response | What happened |
+| --- | --- | --- |
+| Queued | `202` with `duplicate: false`, `deliveryId` and `outboxId` | The edge saved a new D1 outbox row and scheduled delivery. The organization may not have received it yet. |
+| Duplicate | `202` with `duplicate: true` and `deliveryId` | A delivery already exists. The edge added no second row and started no second delivery. |
+| Ignored | `202` with `routed: false` | The key matched no route. The edge made no durable write and scheduled no delivery. |
+| Missing routing key | `400` | The request lacked the key needed for lookup. |
+| Route lookup failed | `500` with `Failed to resolve webhook route` | The edge could not query the route and did not enqueue the request. |
+| Outbox write failed | `500` with `Failed to persist webhook outbox entry` | The edge could not confirm that the delivery was saved. |
+
+For a queued delivery, the edge posts the stored body to `https://<org-uuid>.org.jive.sh/connectors/<mount>/webhook`.
+It [filters transport and internal headers](https://github.com/jive-sh/edge/blob/7811424e311b959ce796c37928c58c4966fc1783/src/lib/outbox.ts#L173-L186)
+and adds the connection ID, delivery ID and edge verification flag. A successful response marks the row delivered.
+The worker retries failed deliveries with backoff. After [five attempts](https://github.com/jive-sh/edge/blob/7811424e311b959ce796c37928c58c4966fc1783/src/lib/outbox.ts#L5-L9),
+it [marks an unsuccessful delivery as `dead_letter`](https://github.com/jive-sh/edge/blob/7811424e311b959ce796c37928c58c4966fc1783/src/lib/outbox.ts#L222-L264).
+
+The diagram shows the intended path for a new, routed delivery that succeeds.
 
 ```mermaid
 sequenceDiagram
@@ -174,12 +189,12 @@ sequenceDiagram
 
   Provider->>Edge: POST webhook (provider signature)
   Edge->>Edge: Load connector_ingress_rules, run secret-free edgeVerify spam gate / handshake
-  Edge->>Edge: Extract routingKey + deliveryId, resolve webhook_routes
-  Edge->>Outbox: Persist raw headers + body + target org_uuid and mount
-  Edge-->>Provider: 202 Accepted
+  Edge->>Edge: Resolve known route and identify new delivery
+  Edge->>Outbox: Persist headers, body and delivery target
+  Edge-->>Provider: 202 Accepted with outboxId
 
-  loop Exponential backoff until acknowledged
-    Outbox->>Org: POST untouched raw provider headers + body
+  loop Until acknowledged or the attempt limit is reached
+    Outbox->>Org: POST stored body with filtered headers and Jive delivery IDs
     Org->>Org: Verify provider symmetric HMAC signature in connector events.receive (org-sealed secret)
     Org->>Org: Normalize payload into typed ResourceEvent
     Org->>WF: deliverResourceEvent(resourceEvent, deliveryId)

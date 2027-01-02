@@ -53,9 +53,13 @@ organization deploy-time `setup` (`connectors:runDeploySetup`) and `jive org <or
   `<resource-provider>`) and invokes the resource type's `setup` operation on that connector with the referenced
   resource (for example, `package-registry.package` wired to `git-host.repository`). Repositories never select a
   connector or run provider-specific package setup during package CI.
-- **Legacy central-server endpoints (`@jive-sh/server`):** `@jive-sh/server` still exposes
-  `provision:provision` (`{ sessionToken, kind, instance, pipeline? }`, for `connector-package-registry` and
-  `convex-deployment`) and `packages:provision`
+- **Legacy central-server endpoints (`@jive-sh/server`):** `@jive-sh/server` still exposes the
+  [`provision` action](https://github.com/jive-sh/server/blob/b65f37ea060267d5449b874751b0acfdcd597d0b/convex/provision.ts#L11-L33)
+  (`{ sessionToken, kind, instance, pipeline? }`, for `connector-package-registry` and `convex-deployment`). It is the
+  module's default export, so call it as `provision` over the HTTP API and as `api.provision.default` from the typed
+  client. The separate, older
+  [`packages:provision`](https://github.com/jive-sh/server/blob/b65f37ea060267d5449b874751b0acfdcd597d0b/convex/packages.ts#L12)
+  handles npm packages only
   ([Server functions](/server/functions/#connector-calls-still-on-the-central-server)).
 - **Removed CI-time route:** `app/connectors/npm-provision.ts` and `/ci/package-registry/provision` were removed from
   `jive-abstract-organization` in `0.63.0`

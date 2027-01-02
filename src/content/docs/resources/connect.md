@@ -10,15 +10,25 @@ server.
 
 ## How an organization adds a connector
 
-Connectors and workflows are dependencies of an organization: they are listed in the organization's repository and run
-in the organization's own Convex server. Each connector keeps its connections and sealed tokens in its own tables
-there. Jive's main server (`@jive-sh/server`) keeps accounts, sessions, organizations with their members and roles,
-where each organization's server is, and the public [package index](/packages/index-api/). It never queries an
-organization's server; the app reads and writes the organization's server directly.
+**Current account flow.** The organization installs connectors as dependencies. They run on its Convex server
+and keep connection records and sealed tokens there. The app reads the organization's server directly.
+The central server maintains user identities, organization membership, server addresses and the
+[public package index](/packages/index-api/). See [What runs differently today](#what-runs-differently-today)
+for the remaining legacy paths.
 
 **Decided** (Alex, 2026-12-02): "connectors belong to organizations and are installed in that organization's convex.
-there should be no connector related data in the main jive convex server." This design is being built now.
-[What runs differently today](#what-runs-differently-today) lists what doesn't work this way yet.
+there should be no connector related data in the main jive convex server."
+
+**Decided, not built** (recorded 2027-01-01 in
+[jive-sh/jive-abstract-connector#30](https://github.com/jive-sh/jive-abstract-connector/issues/30)). The
+[private Worker design](/resources/providers/#connector-runtime-private-cloudflare-workers-behind-a-connector-gateway)
+moves external connectors behind a Gateway, and authorization stays in organization code. A connector will store only
+sealed credentials and bounded connection metadata, with no general-purpose database, cache or timers. For multi-step
+sign-in, the [generated client](https://github.com/jive-sh/jive-abstract-organization/issues/85) will pass a short-lived
+`continuationToken` back on each poll, so no table of pending sign-ins is needed. The
+[package indexer](https://github.com/jive-sh/edge/issues/2) will deploy each new connector release. The
+organization-local `jive-connector-workpool-convex` stays a Convex component. Until then, existing device flows keep
+their polling records on the organization's server.
 
 Installing a connector needs a git-host account that can write to the organization’s own repository, the one its server deploys from. Installation commits the dependency through the account pinned to that repository.
 
@@ -95,9 +105,9 @@ connector components into all org's servers ahead of time to make things snappy 
 
 ### Connection modes and event delivery
 
-**Decided** (being rolled out alongside [Webhooks](/resources/webhooks/)). A connector can support up to three
-connection modes depending on how an organization wants to handle app registration, webhook key custody, and incoming
-events:
+**Decided** (recorded 2026-12-30 in [jive-sh/docs#7](https://github.com/jive-sh/docs/issues/7) and
+[jive-sh/jive-connector-github#8](https://github.com/jive-sh/jive-connector-github/issues/8)).
+The modes differ in who registers the app, holds its webhook signing secret and receives incoming events.
 
 - **`individual-account`** — personal OAuth sign-in with zero Jive edge traffic; mimics event listening through
   programmatic per-repository webhooks on admin repositories and conditional-ETag Events API polling on non-admin
@@ -105,11 +115,10 @@ events:
 - **`custom-app`** — the organization's own app; its webhook signing secret stays sealed in the organization's own
   Convex connector and the outside system posts directly to
   `https://<org-uuid>.org.jive.sh/connectors/<mount>/webhook`.
-- **`jive-app`** — a shared multi-tenant app operated by Jive; `https://webhook.api.jive.sh/<connector>` holds zero
-  connector webhook secrets, enforces non-secret declarative `edgeVerify` anti-spam rules, persists raw deliveries to a
-  durable D1 outbox, and forwards them to the organization's server where the org connector verifies provider HMAC
-  signatures itself (custody for Jive-owned shared app private keys and shared webhook secrets is tracked as an open
-  follow-up design decision).
+- **`jive-app`** — Jive operates a shared app. The shared endpoint at `https://webhook.api.jive.sh/<connector>`
+  applies secret-free `edgeVerify` checks. These checks filter traffic without proving the sender's identity.
+  The [Gateway proposal](https://github.com/jive-sh/jive-abstract-connector/issues/31) would move signature
+  verification from the organization to a private Worker. The order of verification and queuing remains open.
 
 See [Webhooks](/resources/webhooks/) for the full key custody model, declarative edge ingress rules, durable outbox
 delivery, and resource-provider event contract.

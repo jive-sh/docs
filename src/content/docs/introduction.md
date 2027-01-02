@@ -123,9 +123,9 @@ Jive solves both internal access control and third-party code trust at the archi
   passkey, pipelines sign in with GitHub OIDC, and compute workers receive short-lived, workflow-scoped sessions
   ([Sessions](/server/sessions/), [Credentials for pipelines](/resources/credentials/)).
 - **Join a team, inherit everything you need.** Resource permissions and organization capabilities are declared on
-  teams in TypeScript ([Organizations & Teams](/organizations/)). Adding someone to a team in the organization's
-  database immediately grants every repository, registry, observability, and compute permission that team holds—with
-  zero local secret setup. Removing them revokes access immediately.
+  teams in TypeScript ([Organizations & Teams](/organizations/)). Adding a member to a team in the organization's
+  database grants every repository, registry, observability, and compute permission that team holds, with zero local
+  secret setup. Removing them from the team takes away what that team granted; their other teams' permissions stay.
 
 ## A first look
 
@@ -144,7 +144,7 @@ six CI/CD scripts call the abstraction's CLI, and its `jive` block holds the lib
     "jive:cicd:deploy": "jive-library cicd deploy"
   },
   "jive": {
-    "library": { "daemons": [], "copy": ["README.md"] }
+    "library": { "copy": ["README.md"] }
   }
 }
 ```
@@ -189,11 +189,10 @@ directly for their expertise.
 Jive began as a way to make independent repositories work like a monorepo. Each package keeps its own repository,
 version, and pipeline, and Jive supplies what a monorepo would:
 
-- **One checkout for local work:** `jive init` makes the git repository you are in a workspace and makes every
-  repository in it, its submodules included, sign and push the same way, and `jive load` adds repositories to it as
-  submodules at `packages/<package name>` ([Workspace layout](/cli/#workspace-layout)). The packages in it are linked to
-  each other, so each one runs its workspace dependencies from their checkouts while its own lockfile and CI stay as
-  they are ([Workspace links](/cli/#workspace-links)).
+- **One checkout for local work:** `jive init` sets up Git and signing for each repository with its organization's
+  key. `jive pkg load` adds a repository as a [submodule](/cli/#workspace-layout) and links eligible workspace
+  dependencies before installing in that checkout. It uses `bun add --no-save` with direct links and `bun install`
+  otherwise. [Linking](/cli/#workspace-links) leaves the lockfile alone. Installation can change it.
 - **One way to ship:** every repository runs the same pipeline through its abstraction.
 - **Resources instead of shared code:** a package declares the resources it needs and the organization's providers
   supply them, so nothing has to live in the same repository to work together.

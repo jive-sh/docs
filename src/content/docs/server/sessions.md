@@ -1,9 +1,10 @@
 ---
 title: Sessions
-description: Every Jive call takes a session token; there are three ways to get one, and each organization's server accepts tokens derived from them.
+description: How people, GitHub Actions jobs and compute workers authenticate, and how a local worker uses the Jive daemon.
 ---
 
-Every call to the Jive server takes a session token and nothing else. Signing in is how a caller gets one.
+People, GitHub Actions jobs and cloud compute workers authenticate in different ways. A
+[local worker](#local-worker-access) asks the signed-in device's daemon to make requests on its behalf.
 
 **Decided** (Alex, 2026-11-01): "a session should only be obtainable via human passkey, cicd oidc token exchange, or
 jive mints a token and hands it off to a compute provider running an agent workflow. So three methods and only 2 of
@@ -11,8 +12,8 @@ them are available via cli".
 
 | Method | Who | CLI | Status |
 | --- | --- | --- | --- |
-| Passkey | A person, in the browser at jive.sh, or approving a program's sign-in request | `jive login` | Built |
-| CI/CD OIDC exchange | A deploy job, trading its GitHub Actions ID token: with `@jive-sh/server` ([Signing a pipeline in](#signing-a-pipeline-in)), or with its organization's server ([Organization CI sessions](#organization-ci-sessions)) | `jive user login --cicd` (central server); `jive login --ci` (org server, on `main`) | Built |
+| Passkey | A person, in the browser at jive.sh, or approving a program's sign-in request | [`jive user login`](https://github.com/jive-sh/jive/blob/b069af687882428af8a1bcc6ece03e3e358afb16/src/program.ts#L349-L394) | Built |
+| CI/CD OIDC exchange | A GitHub Actions job exchanging its ID token | `jive user login --cicd` for [legacy provisioning](#signing-a-pipeline-in) on the central server. `jive login --ci` for [connector access](#organization-ci-sessions) on the organization's server. | Built. `jive login --ci` is in [CLI 0.50.0](https://github.com/jive-sh/jive/actions/runs/53237638712/job/164867244526). Check that the organization serves `POST /ci/session` before using it. |
 | Minted by Jive | A compute worker running an agent workflow | none | Built on each organization's server ([Compute worker sessions](#compute-worker-sessions)); `@jive-sh/server` mints none |
 
 An organization's server never sees a Jive session token. It accepts only tokens made for it, each with its own prefix:
@@ -25,7 +26,7 @@ An organization's server never sees a Jive session token. It accepts only tokens
 
 ## Signing a program in with a passkey
 
-**Built** (jive 0.13, `@jive-sh/server` 0.13). On a person's machine only `jive-daemon` signs in. `jive login`, any
+**Built.** On a person's machine, `jive-daemon` handles sign-in. [`jive user login`](https://github.com/jive-sh/jive/blob/b069af687882428af8a1bcc6ece03e3e358afb16/src/program.ts#L742-L751), any
 `jive` command that needs a session, and any program that runs one of them ask the daemon on its socket, so programs
 asking at the same time share one request and the person gets one prompt. *(Browser extension automation was dropped
 for v1 and `jive-sh/extension` is marked for deletion.)*
@@ -104,9 +105,22 @@ This session works only on `@jive-sh/server`. A job calling its organization's o
 
 ## Session sync
 
-**Built** (`@jive-sh/server` 0.75.0+; required by `jive-abstract-organization` 0.83.0+). `@jive-sh/server` owns every
-session and passkey, and pushes each change to every organization the account is a member of. Each organization keeps
-a copy and checks its members' tokens against it, with no call back to `@jive-sh/server`.
+**Built** (`@jive-sh/server` 0.75.0+, required by `jive-abstract-organization` 0.83.0+). Jive manages each
+account's sessions and public passkeys. Organizations with session sync enabled check tokens against a local copy
+without calling the central server.
+
+**Delivery limit.** When a session [opens or renews](https://github.com/jive-sh/server/blob/b65f37ea060267d5449b874751b0acfdcd597d0b/convex/model/sessionSync.ts#L211-L241)
+or a user [adds a passkey](https://github.com/jive-sh/server/blob/b65f37ea060267d5449b874751b0acfdcd597d0b/convex/model/sessionSync.ts#L296-L305),
+the server considers only the account's [first 512 memberships](https://github.com/jive-sh/server/blob/b65f37ea060267d5449b874751b0acfdcd597d0b/convex/model/sessionSync.ts#L23-L30).
+It queues updates for organizations in that group that have sync enabled. The operation can succeed even if a
+later organization receives no update. That organization may reject the new session, let the old session expire,
+or fail to recognize the new passkey. [Server issue 31](https://github.com/jive-sh/server/issues/31#issuecomment-8292633353)
+tracks this limit.
+
+[Sign-out](https://github.com/jive-sh/server/blob/b65f37ea060267d5449b874751b0acfdcd597d0b/convex/model/sessionSync.ts#L281-L293) and
+[passkey removal](https://github.com/jive-sh/server/blob/b65f37ea060267d5449b874751b0acfdcd597d0b/convex/model/sessionSync.ts#L318-L342)
+use a separate rule. With more than 512 memberships, the server refuses the operation instead of updating only
+some organizations. [Server issue 32](https://github.com/jive-sh/server/issues/32) tracks revocation limits.
 
 **The token a device sends.** A device derives its token for an organization from its own Jive session token, with
 `deriveOrgSessionToken` from `@jive-sh/server-client`
@@ -115,7 +129,7 @@ a copy and checks its members' tokens against it, with no call back to `@jive-sh
 1. `orgMaster = HMAC-SHA256(key = sessionToken, data = "jive-org-master-v1")`
 2. `orgToken = "jive_org_" + base64url(HMAC-SHA256(key = orgMaster, data = "jive-org-session-v1:" + organization))`
 
-`@jive-sh/server` stores `orgMaster` sealed, beside the session token's SHA-256, and sends each organization only
+`@jive-sh/server` stores `orgMaster` sealed, beside the session token's SHA-256, and sends each recipient only
 `SHA-256(orgToken)`. So an
 organization can't recover the Jive session token or use the token anywhere else: not on `@jive-sh/server`, and not on
 another organization.
@@ -130,9 +144,9 @@ Actions origin, in strict order by `seq`
 - The secret (`jive_sync_…`) is made on the organization's deploy: the deploy job calls
   `organizationHandoff:claimSessionSyncSetup`, which mints it, and stores it on the organization's server as
   `JIVE_SESSION_SYNC_SECRET`. `organizationHandoff:markDeployed` then starts the first snapshot.
-- A failed push is retried with backoff of up to a minute, and nothing behind it is sent first.
+- The server retries failed pushes in order, with up to a minute between attempts. Retries cover only queued updates.
 
-| `event.kind` | Carries | Sent when |
+| `event.kind` | Carries | What triggers a queued event |
 | --- | --- | --- |
 | `upsert` | One session | A session opens, is renewed (at most every 6 hours), or its account joins the organization |
 | `revoke` | `sessionId`, `revokedAt` | A session ends while the account keeps another |
@@ -155,7 +169,7 @@ carries a role, a permission or a session token: the organization refuses one th
 | `syncedSessions` | Each session's `sessionId`, `accountId`, `orgTokenHash`, `deviceId`, `deviceName`, `expiresAt` |
 | `revokedSyncedSessions` | Sessions that ended |
 | `sessionSyncState` | When the last message arrived, and the last `seq` applied |
-| `syncedPasskeys` | Each member's public passkeys, which `twoFactor:approve` checks assertions against ([Organizations](/organizations/)) |
+| `syncedPasskeys` | Public passkeys the organization has received for each member. [`twoFactor:approve`](/organizations/) checks assertions against these keys. |
 
 The organization looks a token up by its hash. It refuses the token when it has no such session, when the session
 expired or ended, or when no message has arrived for 5 minutes, so an organization that loses contact with
@@ -165,10 +179,16 @@ What a member may do comes from the organization's own teams, never from the ses
 
 ## Organization CI sessions
 
-**Built** (`jive-abstract-organization` 0.112.0+). A GitHub Actions job exchanges its ID token for a session on its
-organization's server once, then sends that session as `sessionToken` to the organization's `connectors:discover`,
-`connectors:on`, `connectors:call` and `connectors:issue`
-([ci-gate/http.ts](https://github.com/jive-sh/jive-abstract-organization/blob/188261152c2ea2ae2b2de5862baf652eb6cada65/app/ci-gate/http.ts#L117-L213)).
+**Merged, not released.** `POST /ci/session` was added to `jive-abstract-organization` in
+[0.112.0](https://github.com/jive-sh/jive-abstract-organization/commit/686bae52dd3be753bf2567146b5791d87296addd). The newest
+release on npm is 0.107.1, which has no such route, and [jive-sh/organization](https://github.com/jive-sh/organization/blob/50e4657c4066cd694b55ee2df76c05cc4a02687e/package.json#L14)
+pins 0.107.1. The [cutover](https://github.com/jive-sh/organization/issues/33) and the
+[CLI rollout](https://github.com/jive-sh/jive/issues/49) are unverified. Confirm that your organization serves
+`POST /ci/session` before configuring [CI login](/cli/#ci-sessions).
+
+In an eligible GitHub Actions job, [`jive login --ci`](https://github.com/jive-sh/jive/blob/b069af687882428af8a1bcc6ece03e3e358afb16/README.md#L414-L429)
+exchanges the job's ID token for a short-lived session. The job sends the session as `sessionToken` to
+[`connectors:discover`, `connectors:on`, `connectors:call` and `connectors:issue`](https://github.com/jive-sh/jive-abstract-organization/blob/37c426f1c8844258351a92e399371081311b0819/app/ci-gate/http.ts#L129-L138).
 
 1. The job asks GitHub for an ID token with audience `jive-organization:<organization>`.
 2. It posts `{}` to `POST <organization HTTP origin>/ci/session` with `Authorization: Bearer <ID token>`.
@@ -192,6 +212,27 @@ the organization's GitHub owner
 A request without a valid ID token gets HTTP 401, a job the gate refuses gets 403, a body that is neither empty nor
 `{}` gets 400,
 and an organization with no session sync secret gets 503. Each refusal is `{ "status": "refused", "reason" }`.
+
+## Local worker access
+
+**Built** (CLI 0.50.0). Sign in with `jive user login`. A local Skill Sync worker uses the
+[owner-only socket](https://github.com/jive-sh/jive/blob/b069af687882428af8a1bcc6ece03e3e358afb16/src/modules/extension-daemon/protocol.ts#L7-L11)
+at `~/.jive/jive-daemon.sock`. It receives no bearer token and needs no separate login.
+
+1. Before reading the session, `jive-daemon` [checks the connected process](https://github.com/jive-sh/jive/blob/b069af687882428af8a1bcc6ece03e3e358afb16/src/modules/caller-chain/peer-program.ts#L38-L65).
+   Only the installed Skill Sync daemon or managed worker in the same installation can use the
+   [worker proxy](https://github.com/jive-sh/jive/blob/b069af687882428af8a1bcc6ece03e3e358afb16/src/modules/extension-daemon/impl.ts#L146-L249).
+2. The daemon derives a token for the requested organization from the device session. It sends that token
+   to the organization with the [function call](https://github.com/jive-sh/jive/blob/b069af687882428af8a1bcc6ece03e3e358afb16/src/modules/jive-server/impl.ts#L594-L617)
+   or [HTTP request](https://github.com/jive-sh/jive/blob/b069af687882428af8a1bcc6ece03e3e358afb16/src/modules/jive-server/impl.ts#L707-L749).
+   The [allowed operations](https://github.com/jive-sh/jive/blob/b069af687882428af8a1bcc6ece03e3e358afb16/src/modules/jive-server/impl.ts#L159-L186)
+   include taking a task, reporting its result and uploading files.
+3. For `workers:waiting`, the daemon [subscribes on the worker's behalf](https://github.com/jive-sh/jive/blob/b069af687882428af8a1bcc6ece03e3e358afb16/src/modules/jive-server/impl.ts#L660-L679).
+   A wait lasts [up to ten minutes](https://github.com/jive-sh/jive/blob/b069af687882428af8a1bcc6ece03e3e358afb16/src/modules/extension-daemon/impl.ts#L31-L36).
+   The daemon refuses [replies that echo a session token](https://github.com/jive-sh/jive/blob/b069af687882428af8a1bcc6ece03e3e358afb16/src/modules/extension-daemon/impl.ts#L126-L132).
+
+The worker uses the device's organization access. GitHub Actions jobs and cloud compute workers use
+their own sessions, scoped to a job or a launch.
 
 ## Compute worker sessions
 

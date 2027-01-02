@@ -165,20 +165,19 @@ Jive draws a strict boundary between **what permissions a team has** and **which
 | Concern | Where it lives | How it changes |
 | --- | --- | --- |
 | **Connectors, providers, resources, resource groups, teams, and repository and workflow grants** | **IaC** in `src/index.ts` | Edited in TypeScript, compiled into `dist/convex/`, reviewed in a PR, validated by `jive-organization cicd audit`, and enforced by the deployed code |
-| **Users and team memberships** | **Database records** in the organization's own Convex server (`organizationTeamMemberships`) | Managed dynamically at runtime (for example, by an `admin` or an onboarding workflow); no PR or redeploy needed |
+| **User accounts and organization memberships** | Jive's central server stores [accounts](https://github.com/jive-sh/server/blob/b65f37ea060267d5449b874751b0acfdcd597d0b/convex/schema.ts#L168-L171) and [organization memberships](https://github.com/jive-sh/server/blob/b65f37ea060267d5449b874751b0acfdcd597d0b/convex/schema.ts#L471-L478) | An [organization owner](https://github.com/jive-sh/server/blob/b65f37ea060267d5449b874751b0acfdcd597d0b/README.md#L600-L605) adds or removes members and assigns the `owner` or `member` role. |
+| **Team assignments** | Each organization's Convex database stores [`organizationTeamMemberships`](https://github.com/jive-sh/jive-abstract-organization/blob/37c426f1c8844258351a92e399371081311b0819/app/teams/tables.ts#L5-L24) | A member with [`teams:manage`](https://github.com/jive-sh/jive-abstract-organization/blob/37c426f1c8844258351a92e399371081311b0819/app/teams/functions.ts#L259-L312) can change assignments without a pull request or redeploy. |
 
-Specifically:
+An organization member can belong to zero or more teams. They receive the combined permissions of all their teams.
+The organization must keep at least one member on the `admin` team.
 
-- **Users are database records, not IaC.** Keeping individual people out of `src/index.ts` means hiring,
-  team transfers, on-call rotations, and offboarding do not clutter infrastructure git history or wait on a CI deploy.
-- **Each user belongs to `0..N` teams.** Assignments are stored in the `organizationTeamMemberships` table inside the
-  organization's own Convex server. A user with zero team memberships has no team-granted resource access; a user in
-  multiple teams holds the union of those teams' grants.
-- **Zero-credential onboarding and instant revocation.** Because connector credentials stay sealed inside the
-  organization's Convex connectors/keychain and callers authenticate only with a short-lived Jive session
-  ([Sessions](/server/sessions/)), adding a user to `engineering` in `organizationTeamMemberships` immediately gives them
-  every permission wired to `engineering`. Removing that membership revokes access immediately without rotating a single
-  token on anyone's laptop.
+For example, if both `engineering` and `operators` grant access to a repository, a member of both teams keeps
+access when they leave `engineering`. Removing their last team assignment removes all team-granted access.
+They still belong to the organization and keep their Jive account.
+
+Members authenticate with a [Jive session](/server/sessions/). Under
+[authorization in organization code](#authorization-in-organization-code), the organization checks their current team
+assignments when authorizing each connector call, so changes to team assignments require no credential rotation.
 
 ## Authorization in organization code
 
@@ -221,6 +220,13 @@ Deploy no longer runs `teams:syncResourceGrants`, even on a server that still ex
 ([deploy-hooks.test.ts](https://github.com/jive-sh/jive-abstract-organization/blob/188261152c2ea2ae2b2de5862baf652eb6cada65/test/deploy-hooks.test.ts#L546-L570)).
 Removing a permission from a team, a repository grant or a workflow grant in `src/index.ts` takes effect as soon as
 that deploy's code is live.
+
+**Legacy grant synchronization, until cutover.** An organization still on a released `jive-abstract-organization`
+(0.107.1 or earlier) works the older way: its code, not the connector, holds the policy, but it copies each team,
+repository and workflow grant into every connected account's `grants` table with `connection.allow`, and the connector
+checks each call against that copy. `jive-sh`'s own organization runs this way today
+([`syncResourceGrants`](https://github.com/jive-sh/organization/blob/50e4657c4066cd694b55ee2df76c05cc4a02687e/src/extensions/teams.ts#L84-L119))
+until its [cutover](https://github.com/jive-sh/organization/issues/33) to the contract above.
 
 ### Repository and workflow grants
 
@@ -266,8 +272,12 @@ names an environment ([organization-declaration.ts](https://github.com/jive-sh/j
 
 ### CI sessions: `POST /ci/session`
 
-A GitHub Actions job signs in to its organization once and uses the session for the rest of the job
-([`installCiHttp`](https://github.com/jive-sh/jive-abstract-organization/blob/188261152c2ea2ae2b2de5862baf652eb6cada65/app/ci-gate/http.ts#L117-L125)):
+**Merged in `jive-abstract-organization` [0.112.0](https://github.com/jive-sh/jive-abstract-organization/commit/686bae52dd3be753bf2567146b5791d87296addd),
+not released** (npm's newest is 0.107.1). Before using
+[CLI 0.50.0](https://github.com/jive-sh/jive/actions/runs/53237638712/job/164867244526) in a GitHub Actions job, confirm
+that your organization serves `/ci/session`. The [rollout](https://github.com/jive-sh/jive/issues/49) remains
+unverified. Once the [endpoint](https://github.com/jive-sh/jive-abstract-organization/blob/37c426f1c8844258351a92e399371081311b0819/app/ci-gate/http.ts#L129-L138)
+is available, the job exchanges its GitHub ID token for a short-lived organization session.
 
 - `POST /ci/session` takes the job's GitHub Actions ID token for the audience `jive-organization:<organization>`,
   verifies it, admits a deploy job (`kind: "job"`) or a narrower shared-pipeline CI job (`kind: "ci-job"`) of one of the
@@ -282,9 +292,9 @@ A GitHub Actions job signs in to its organization once and uses the session for 
 - The public connector functions (`connectors:discover`, `connectors:on`, `connectors:call`, `connectors:issue`) take
   only a session. The older `/ci/connectors/{discover,on,call,issue}` routes, which take the ID token on every call,
   are deprecated and stay only until every client has moved.
-- `jive login --ci` is the client: it saves the session to `$RUNNER_TEMP/.jive-ci/session.json` for the job's later
-  steps ([jive README](https://github.com/jive-sh/jive/blob/a358c99c09b760ccc2b803ec15cb1868ea48e2f0/README.md#L407-L422)).
-  It is on `jive-sh/jive`'s `main` branch but not yet in a published `@jive-sh/jive` release (npm's `latest` is `0.49.0`).
+- Run [`jive login --ci`](https://github.com/jive-sh/jive/blob/b069af687882428af8a1bcc6ece03e3e358afb16/README.md#L414-L429) before listing connectors or calling an action.
+  Later steps in the same job can reuse `$RUNNER_TEMP/.jive-ci/session.json`. Exclude it from caches and artifacts.
+  If the session expires, run `jive login --ci` again. See [CI sessions](/cli/#ci-sessions) for the job settings.
 
 ## Declarative 2FA on resource actions
 
@@ -414,12 +424,12 @@ WebAuthn Level 3 §7.2 cryptographic assertion verification in Web Crypto for `m
   marking expired pending challenges), and `_commitApprove` (internal mutation that atomically re-verifies existence,
   caller authority, pending status, expiry, `challengeNonce`/`argsHash`/`webAuthnChallenge` immutability, and passkey
   registration before committing approval).
-- **Local passkey verification via `sessionSync`:** `@jive-sh/server` `0.83.0+` syncs each member's public passkey
-  credentials (`credentialId` and COSE/SPKI `publicKey`) over the signed `POST /jive/session-sync` endpoint
-  (`upsert`/`snapshot` session `passkeys` and `syncPasskeys` events) into the organization's `syncedPasskeys` table
-  (indexed by `by_organization_account` and `by_organization_credential`). `twoFactor:approve` looks up the approving
-  account's key locally from `syncedPasskeys` (or through an optional `maybeLookupPasskeys` override) with zero
-  passkey-lookup network round-trips.
+- **Local passkey verification via `sessionSync`** (`@jive-sh/server` 0.83.0+). The organization stores the public
+  credentials (`credentialId` and COSE/SPKI `publicKey`) it receives through the signed `POST /jive/session-sync`
+  endpoint in `syncedPasskeys` (indexed by `by_organization_account` and `by_organization_credential`). Credentials
+  arrive in `upsert`, `snapshot` and `syncPasskeys` events. `twoFactor:approve` checks the approving account's key
+  locally unless `maybeLookupPasskeys` overrides the lookup. A newly added key may be absent if the organization
+  falls outside the [session sync delivery limit](/server/sessions/#session-sync).
 - **Originating device name sync via `sessionSync` (`0.107.0+`):** `@jive-sh/server` `0.89.0+` syncs an optional
   `deviceName` (preferring the device's nickname over its OS name) on `sessionSync` `upsert` and `snapshot` payloads
   into the organization's `syncedSessions` table. Starting in `jive-abstract-organization` `0.107.0`, challenges
@@ -515,10 +525,11 @@ export const observabilityDashboards = observabilityProvider.resource("dashboard
 ```
 
 Once connected ([Connecting Maple](/resources/connect/#connecting-maple)), team members query metrics and manage
-dashboards through `jive org <org> on observability.*`, while [CI/CD step telemetry](/packages/cicd/#step-telemetry)
-(`cicd/ci.step.*`) and [workflow step telemetry](/workflows/#workflow-step-telemetry) (`workflows/workflow.step.*`)
-ingest automatically into the organization's bound `observability.metric` connector. Since `jive-abstract-organization`
-`0.112.0` the organization authorizes both in its own code, and the connector holds no grant for them
+dashboards through `jive org <org> on observability.*`. [Workflow step telemetry](/workflows/#workflow-step-telemetry)
+(`workflows/workflow.step.*`) ingests into the organization's bound `observability.metric` connector.
+[CI/CD step telemetry](/packages/cicd/#step-telemetry) (`cicd/ci.step.*`) is paused, so no CI samples arrive today.
+In `jive-abstract-organization` `0.112.0` and later (merged, not released), the organization authorizes both in its
+own code, and the connector holds no grant for them
 ([Authorization in organization code](#authorization-in-organization-code)).
 
 ### Convex usage telemetry and Maple dashboards
